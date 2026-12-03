@@ -164,7 +164,7 @@ The API restores scheduled work after a restart: `reserved` models are deployed 
 
 ## 5. Using a model as a library
 
-Instead of calling a deployed endpoint, a client can download a catalogued model's files through the API and load them in its own process. The client needs only an API token: no access to MLflow, MinIO or storage credentials. Downloading is an **extension**: TMF 915 does not define it. The specification advertises it in the standard `attachment` field, so a generic TMF client can find it.
+Instead of calling a deployed endpoint, a client can download a catalogued model's files through the API and load them in its own process. The client needs only an API token: no access to MLflow, S3 or storage credentials. Downloading is an **extension**: TMF 915 does not define it. The specification advertises it in the standard `attachment` field, so a generic TMF client can find it.
 
 ### 5.1 Find downloadable models
 

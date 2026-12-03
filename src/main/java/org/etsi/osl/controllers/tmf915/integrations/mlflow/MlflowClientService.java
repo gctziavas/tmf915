@@ -31,10 +31,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import io.minio.ListObjectsArgs;
-import io.minio.MinioClient;
-import io.minio.Result;
-import io.minio.messages.Item;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 
 @Service
 @ConditionalOnProperty(name = "mlflow.enabled", havingValue = "true")
@@ -46,21 +44,21 @@ public class MlflowClientService {
     private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper;
     /** Shared with model downloads ({@code artifacts.S3Configuration}); null without S3 settings. */
-    private final MinioClient minioClient;
+    private final S3Client s3Client;
 
     @Autowired
     public MlflowClientService(MlflowClient mlflowClient,
                                 @Qualifier("mlflowRestTemplate") RestTemplate restTemplate,
-                                ObjectProvider<MinioClient> minioClient) {
-        this(mlflowClient, restTemplate, minioClient.getIfAvailable());
+                                ObjectProvider<S3Client> s3Client) {
+        this(mlflowClient, restTemplate, s3Client.getIfAvailable());
     }
 
-    MlflowClientService(MlflowClient mlflowClient, RestTemplate restTemplate, MinioClient minioClient) {
+    MlflowClientService(MlflowClient mlflowClient, RestTemplate restTemplate, S3Client s3Client) {
         this.mlflowClient = mlflowClient;
         this.restTemplate = restTemplate;
         this.objectMapper = new ObjectMapper();
-        this.minioClient = minioClient;
-        if (minioClient == null) {
+        this.s3Client = s3Client;
+        if (s3Client == null) {
             log.info("No S3 settings: the MLflow sync cannot check for artifacts in storage");
         }
     }
@@ -276,7 +274,7 @@ public class MlflowClientService {
     // ── Runs ────────────────────────────────────────────────────────────
 
     public boolean hasArtifactsByUri(String artifactUri) {
-        if (artifactUri == null || !artifactUri.startsWith("s3://") || minioClient == null) {
+        if (artifactUri == null || !artifactUri.startsWith("s3://") || s3Client == null) {
             return false;
         }
         try {
@@ -290,17 +288,11 @@ public class MlflowClientService {
                 prefix = prefix + "/";
             }
 
-            Iterable<Result<Item>> results = minioClient.listObjects(
-                    ListObjectsArgs.builder()
-                            .bucket(bucket)
-                            .prefix(prefix)
-                            .maxKeys(1) // We only care if AT LEAST ONE exists!
-                            .recursive(true)
-                            .build()
-            );
-            return results.iterator().hasNext();
+            // At least one object under the prefix is enough.
+            return !s3Client.listObjectsV2(ListObjectsV2Request.builder()
+                    .bucket(bucket).prefix(prefix).maxKeys(1).build()).contents().isEmpty();
         } catch (Exception e) {
-            log.warn("Failed to check artifacts directly via MinIO for URI {}: {}", artifactUri, e.getMessage());
+            log.warn("Failed to check artifacts directly in S3 for URI {}: {}", artifactUri, e.getMessage());
             return false;
         }
     }

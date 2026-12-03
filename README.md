@@ -4,7 +4,7 @@ A Spring Boot implementation of the [TM Forum TMF915 AI Management API](https://
 
 ```mermaid
 flowchart LR
-    DS(["Data scientist"]) -->|"log_model"| MLF[("MLflow + MinIO<br/>trained models")]
+    DS(["Data scientist"]) -->|"log_model"| MLF[("MLflow + silo (S3)<br/>trained models")]
     MLF -->|"sync, every minute"| SPEC["aiModelSpecification<br/>catalog"]
     CL(["Client: OSS/BSS, portal, AI agent"]) -->|"1. browse"| SPEC
     CL -->|"2. POST /aiModel, state: reserved"| AIM["aiModel<br/>instance"]
@@ -17,7 +17,7 @@ flowchart LR
 
 - **Catalog:** discovers models in MLflow every minute and publishes each one as an `aiModelSpecification`.
 - **Deploy:** creating an `aiModel` in state `reserved` builds a serving image and starts a container; the model becomes `active` with an `endpoint` and an example request body.
-- **Download:** clients can download a catalogued model's files through the API (`GET /aiModelSpecification/{id}/artifacts`, a zip) and load them in their own code, without access to MLflow or MinIO. Publishers can opt a model out ([details](docs/INTEGRATION_GUIDE.md#5-using-a-model-as-a-library)).
+- **Download:** clients can download a catalogued model's files through the API (`GET /aiModelSpecification/{id}/artifacts`, a zip) and load them in their own code, without access to MLflow or S3. Publishers can opt a model out ([details](docs/INTEGRATION_GUIDE.md#5-using-a-model-as-a-library)).
 - **Lifecycle:** scheduled start and end dates, undeploy (`inactive`), delete, and recovery after a restart.
 - **Access:** REST API secured with Keycloak (OAuth 2.0), optional TMF Hub webhooks, and a read-only MCP server for AI agents. The MCP server has no authentication; keep it on a trusted network ([details](docs/INTEGRATION_GUIDE.md#7-mcp-server-for-ai-agents)).
 
@@ -28,7 +28,7 @@ Implemented TMF915 resources: `aiModel`, `aiModelSpecification` and the event su
 Requires Docker with Compose v2. The image builds the application itself.
 
 ```bash
-# Everything local: MySQL, Keycloak, MinIO, MLflow and the API
+# Everything local: MySQL, Keycloak, silo (S3), MLflow and the API
 docker compose --profile full up -d --build
 ```
 
@@ -40,7 +40,7 @@ This works as is when clients use `localhost`. For access from other machines, o
 | Health | http://localhost:13082/tmf-api/health |
 | API base | http://localhost:13082/tmf-api/AiM/v4 |
 | Keycloak | http://localhost:8080/auth (realm `openslice`, user `admin` / `openslice`) |
-| MLflow / MinIO console | http://localhost:5000 / http://localhost:9011 |
+| MLflow / silo console | http://localhost:5000 / http://localhost:9011 |
 
 ## Documentation
 
@@ -59,7 +59,7 @@ A Postman collection covering the full flow is in [`postman/`](postman/).
 mvn test        # unit and HTTP-level tests; uses H2, no external services needed
 ```
 
-Tests run with `src/main/resources/application.yml` plus the overrides in `src/test/resources/application.properties`. Integration tests (`*IntegrationTest`, profile `integration`) need a real MLflow server, MinIO and a Docker daemon, and are excluded from `mvn test`.
+Tests run with `src/main/resources/application.yml` plus the overrides in `src/test/resources/application.properties`. Integration tests (`*IntegrationTest`, profile `integration`) need a real MLflow server, an S3 store (silo) and a Docker daemon, and are excluded from `mvn test`.
 
 The API interfaces and models in `api/` and `model/` were generated from `.openapi-generator/TMF915_AI_Management_API_v4.0.0.oas.yaml` with OpenAPI Generator (`spring`, delegate pattern) and then edited by hand (JPA mappings, serialization). Do not regenerate over them.
 
@@ -84,4 +84,4 @@ Co-Funded by the European Union. Views and opinions expressed are however those 
 
 ## License
 
-GPL-3.0. See [LICENSE](LICENSE).
+Apache-2.0. See [LICENSE](LICENSE).

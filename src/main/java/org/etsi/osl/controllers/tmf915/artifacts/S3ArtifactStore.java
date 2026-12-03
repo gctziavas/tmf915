@@ -1,10 +1,11 @@
 package org.etsi.osl.controllers.tmf915.artifacts;
 
-import io.minio.GetObjectArgs;
-import io.minio.ListObjectsArgs;
-import io.minio.MinioClient;
-import io.minio.Result;
-import io.minio.messages.Item;
+import software.amazon.awssdk.core.exception.SdkException;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
+import software.amazon.awssdk.services.s3.model.S3Object;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -13,7 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Reads {@code s3://bucket/prefix} locations with the MinIO client. The location's authority is
+ * Reads {@code s3://bucket/prefix} locations with the S3 client. The location's authority is
  * the bucket and its path the key prefix; files are the objects under the prefix.
  *
  * <p>Object keys that are not already in canonical form (for example containing {@code //},
@@ -22,9 +23,9 @@ import java.util.List;
  */
 public class S3ArtifactStore implements ArtifactStore {
 
-    private final MinioClient client;
+    private final S3Client client;
 
-    public S3ArtifactStore(MinioClient client) {
+    public S3ArtifactStore(S3Client client) {
         this.client = client;
     }
 
@@ -37,32 +38,30 @@ public class S3ArtifactStore implements ArtifactStore {
     public List<ArtifactFile> list(URI location) throws IOException {
         String bucket = bucket(location);
         String prefix = prefix(location);
-        Iterable<Result<Item>> results = client.listObjects(ListObjectsArgs.builder()
-                .bucket(bucket)
-                .prefix(prefix)
-                .recursive(true)
-                .build());
         List<ArtifactFile> files = new ArrayList<>();
-        for (Result<Item> result : results) {
-            Item item;
+        String token = null;
+        do {
+            ListObjectsV2Response page;
             try {
-                item = result.get();
-            } catch (IOException e) {
-                throw e;
-            } catch (Exception e) {
+                page = client.listObjectsV2(ListObjectsV2Request.builder()
+                        .bucket(bucket).prefix(prefix).continuationToken(token).build());
+            } catch (SdkException e) {
                 throw new IOException("Cannot list " + location + ": " + e.getMessage(), e);
             }
-            String key = item.objectName();
-            if (item.isDir() || key.endsWith("/") || !key.startsWith(prefix)) {
-                continue;
+            for (S3Object object : page.contents()) {
+                String key = object.key();
+                if (key.endsWith("/") || !key.startsWith(prefix)) {
+                    continue;
+                }
+                String relative = key.substring(prefix.length());
+                String path = ArtifactPaths.normalize(relative);
+                if (!path.equals(relative)) {
+                    throw new IllegalArgumentException("non-canonical object key under " + location + ": " + key);
+                }
+                files.add(new ArtifactFile(path, object.size() == null ? 0 : object.size()));
             }
-            String relative = key.substring(prefix.length());
-            String path = ArtifactPaths.normalize(relative);
-            if (!path.equals(relative)) {
-                throw new IllegalArgumentException("non-canonical object key under " + location + ": " + key);
-            }
-            files.add(new ArtifactFile(path, item.size()));
-        }
+            token = Boolean.TRUE.equals(page.isTruncated()) ? page.nextContinuationToken() : null;
+        } while (token != null);
         return files;
     }
 
@@ -70,10 +69,8 @@ public class S3ArtifactStore implements ArtifactStore {
     public InputStream open(URI location, ArtifactFile file) throws IOException {
         String key = prefix(location) + ArtifactPaths.normalize(file.path());
         try {
-            return client.getObject(GetObjectArgs.builder().bucket(bucket(location)).object(key).build());
-        } catch (IOException e) {
-            throw e;
-        } catch (Exception e) {
+            return client.getObject(GetObjectRequest.builder().bucket(bucket(location)).key(key).build());
+        } catch (SdkException e) {
             throw new IOException("Cannot read " + location + "/" + file.path() + ": " + e.getMessage(), e);
         }
     }

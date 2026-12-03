@@ -19,13 +19,12 @@ The first 14 commits are authored with a University of Patras address, the later
 
 ### 1.2 Licence
 
-The repository is **GPL-3.0** today (`LICENSE`, README). Things to weigh:
+**Decided (owner, 2026-12-03): Apache-2.0** (`LICENSE`, README), as ETSI OpenSlice's repositories and the
+rest of the Models Management Block. It was GPL-3.0 before; the owner wrote all of it, so the change needed no
+one else's consent.
 
-- The code is in the `org.etsi.osl` package and the README presents it as an implementation for ETSI OpenSlice. OpenSlice's own repositories are, to my knowledge, **Apache-2.0**; confirm this. If the goal is for OpenSlice to adopt or ship this component, GPL-3.0 will likely block that, and an upstream contribution would follow ETSI's contribution process and licence.
-- GPL-3.0 is a valid choice for a standalone project if strong copyleft is intended.
-- Whatever the choice: add a short SPDX header (`// SPDX-License-Identifier: …`) to source files, and a `NOTICE` file with the copyright holder and the funding acknowledgement.
-
-**Recommendation:** decide based on 1.4. If OpenSlice is the destination, use Apache-2.0. If not, GPL-3.0 can stay.
+- Still to do: a short SPDX header (`// SPDX-License-Identifier: Apache-2.0`) in source files, a `NOTICE` file
+  with the copyright holder and the funding acknowledgement, and a `<licenses>` block in `pom.xml`.
 
 ### 1.3 Third-party content and names
 

@@ -95,7 +95,7 @@ mlflow: # MLflow configuration for AIM915 model management
   tracking-uri: "http://127.0.0.1:5000"
   connection-timeout: 30000 #ms
   read-timeout: 60000 #ms
-  # S3/MinIO artifact storage (set if MLflow uses S3-compatible storage)
+  # S3 artifact storage, e.g. silo (set if MLflow keeps its artifacts in S3)
   s3-endpoint-url: ""
   s3-access-key: ""
   s3-secret-key: ""
@@ -195,7 +195,7 @@ keycloak:
 mlflow:
   # The 'full' Compose profile's services; docker-compose.yml can override both.
   tracking-uri: "http://mlflow:5000"
-  s3-endpoint-url: "http://minio:9000"
+  s3-endpoint-url: "http://silo:9000"
   s3-access-key: "minioadmin"
   s3-secret-key: "minioadmin"
   docker:

@@ -4,6 +4,12 @@ Client-visible changes. Releases are not tagged yet; everything below is on `mai
 
 ## Unreleased
 
+### Changed
+
+- **No MinIO dependency.** S3 access uses the AWS SDK for Java (`software.amazon.awssdk:s3`, path-style, optional `MLFLOW_S3_REGION`) instead of the MinIO client; any S3 service works. The `full` profile's store is silo (`pgsty/silo`, services `silo` and `silo-init`, volume `silo-data`) instead of the MinIO mirrors. Settings are unchanged.
+- **Licence:** Apache-2.0 (was GPL-3.0).
+- **`inferencePayloadExample`** is the example MLflow logged with the model (`serving_input_example.json`) when there is one; otherwise it is built from the signature, with valid timestamps for datetime columns.
+
 ### Added
 
 - **Model download** (TMF 915 extension): `GET /tmf-api/AiM/v4/aiModelSpecification/{id}/artifacts` streams a model's files as a zip, so clients can load the model in their own code without access to MLflow or MinIO. Requires `ROLE_USER`. Answers `404` (unknown id, not downloadable, or opted out), `413` (above `aimodel.artifacts.max-download-bytes`, 2 GB by default) and `503` (storage unavailable), each with a plain-text reason. Downloads are cut off after `aimodel.artifacts.download-timeout` (15 minutes by default). See `docs/INTEGRATION_GUIDE.md` section 5.

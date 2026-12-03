@@ -146,14 +146,14 @@ class ArtifactServiceTest {
         ArtifactStore broken = new InMemoryArtifactStore() {
             @Override
             public List<ArtifactFile> list(URI location) throws IOException {
-                throw new IOException("connection refused to minio:9000");
+                throw new IOException("connection refused to silo:9000");
             }
         };
         ArtifactService service = new ArtifactService(List.of(locator), List.of(broken), List.of("s3://mlflow/"),
                 100, Duration.ofMinutes(1), Clock.systemUTC());
         ArtifactStorageException e = assertThrows(ArtifactStorageException.class,
                 () -> service.resolve(spec("artifactUri", LOCATION)));
-        assertFalse(e.getMessage().contains("minio"));
+        assertFalse(e.getMessage().contains("silo"));
     }
 
     @Test

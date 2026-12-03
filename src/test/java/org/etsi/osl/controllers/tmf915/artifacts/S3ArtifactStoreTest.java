@@ -1,14 +1,15 @@
 package org.etsi.osl.controllers.tmf915.artifacts;
 
-import io.minio.GetObjectArgs;
-import io.minio.GetObjectResponse;
-import io.minio.ListObjectsArgs;
-import io.minio.MinioClient;
-import io.minio.Result;
-import io.minio.errors.InsufficientDataException;
-import io.minio.errors.ServerException;
-import io.minio.messages.Item;
-import okhttp3.Headers;
+import software.amazon.awssdk.core.ResponseInputStream;
+import software.amazon.awssdk.core.exception.SdkClientException;
+import software.amazon.awssdk.http.AbortableInputStream;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
+import software.amazon.awssdk.services.s3.model.S3Exception;
+import software.amazon.awssdk.services.s3.model.S3Object;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -33,25 +34,22 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** {@link S3ArtifactStore} against a fake MinIO client. */
+/** {@link S3ArtifactStore} against a fake S3 client. */
 class S3ArtifactStoreTest {
 
     private static final URI LOCATION = URI.create("s3://mlflow/1/models/m-1/artifacts");
     private static final String PREFIX = "1/models/m-1/artifacts/";
 
-    private final MinioClient minio = mock(MinioClient.class);
-    private final S3ArtifactStore store = new S3ArtifactStore(minio);
+    private final S3Client s3 = mock(S3Client.class);
+    private final S3ArtifactStore store = new S3ArtifactStore(s3);
 
-    private static Result<Item> object(String key, long size) {
-        Item item = mock(Item.class);
-        when(item.objectName()).thenReturn(key);
-        when(item.size()).thenReturn(size);
-        when(item.isDir()).thenReturn(key.endsWith("/"));
-        return new Result<>(item);
+    private static S3Object object(String key, long size) {
+        return S3Object.builder().key(key).size(size).build();
     }
 
-    private void objects(List<Result<Item>> results) {
-        when(minio.listObjects(any(ListObjectsArgs.class))).thenReturn(results);
+    private void objects(List<S3Object> objects) {
+        when(s3.listObjectsV2(any(ListObjectsV2Request.class)))
+                .thenReturn(ListObjectsV2Response.builder().contents(objects).isTruncated(false).build());
     }
 
     @Test
@@ -74,19 +72,19 @@ class S3ArtifactStoreTest {
 
         assertEquals(List.of(new ArtifactFile("MLmodel", 120), new ArtifactFile("model/model.pkl", 4096),
                 new ArtifactFile("requirements.txt", 30)), files);
-        ArgumentCaptor<ListObjectsArgs> args = ArgumentCaptor.forClass(ListObjectsArgs.class);
-        verify(minio).listObjects(args.capture());
+        ArgumentCaptor<ListObjectsV2Request> args = ArgumentCaptor.forClass(ListObjectsV2Request.class);
+        verify(s3).listObjectsV2(args.capture());
         assertEquals("mlflow", args.getValue().bucket());
         assertEquals(PREFIX, args.getValue().prefix());
-        assertTrue(args.getValue().recursive());
+        assertEquals(null, args.getValue().delimiter(), "recursive: no delimiter");
     }
 
     @Test
     void prefixEndsWithASlash_soSiblingDirectoriesAreNotIncluded() throws IOException {
         objects(List.of());
         store.list(URI.create("s3://mlflow/1/models/m-1"));
-        ArgumentCaptor<ListObjectsArgs> args = ArgumentCaptor.forClass(ListObjectsArgs.class);
-        verify(minio).listObjects(args.capture());
+        ArgumentCaptor<ListObjectsV2Request> args = ArgumentCaptor.forClass(ListObjectsV2Request.class);
+        verify(s3).listObjectsV2(args.capture());
         assertEquals("1/models/m-1/", args.getValue().prefix());
     }
 
@@ -106,32 +104,42 @@ class S3ArtifactStoreTest {
 
     @Test
     void listingErrors_areIOExceptions() {
-        objects(List.of(new Result<>(new ServerException("AccessDenied", 403, "trace"))));
+        when(s3.listObjectsV2(any(ListObjectsV2Request.class)))
+                .thenThrow(S3Exception.builder().statusCode(403).message("AccessDenied").build());
         assertThrows(IOException.class, () -> store.list(LOCATION));
+    }
+
+    @Test
+    void listsEveryPage() throws IOException {
+        when(s3.listObjectsV2(any(ListObjectsV2Request.class))).thenReturn(
+                ListObjectsV2Response.builder().contents(object(PREFIX + "a", 1)).isTruncated(true)
+                        .nextContinuationToken("t").build(),
+                ListObjectsV2Response.builder().contents(object(PREFIX + "b", 2)).isTruncated(false).build());
+        assertEquals(List.of(new ArtifactFile("a", 1), new ArtifactFile("b", 2)), store.list(LOCATION));
     }
 
     @Test
     void streamsAnObject() throws Exception {
         byte[] content = {1, 2, 3};
-        when(minio.getObject(any(GetObjectArgs.class))).thenReturn(new GetObjectResponse(
-                Headers.of(), "mlflow", "", PREFIX + "model/model.pkl", new ByteArrayInputStream(content)));
+        when(s3.getObject(any(GetObjectRequest.class))).thenReturn(new ResponseInputStream<>(
+                GetObjectResponse.builder().build(), AbortableInputStream.create(new ByteArrayInputStream(content))));
 
         try (InputStream in = store.open(LOCATION, new ArtifactFile("model/model.pkl", 3))) {
             assertArrayEquals(content, in.readAllBytes());
         }
-        ArgumentCaptor<GetObjectArgs> args = ArgumentCaptor.forClass(GetObjectArgs.class);
-        verify(minio).getObject(args.capture());
+        ArgumentCaptor<GetObjectRequest> args = ArgumentCaptor.forClass(GetObjectRequest.class);
+        verify(s3).getObject(args.capture());
         assertEquals("mlflow", args.getValue().bucket());
-        assertEquals(PREFIX + "model/model.pkl", args.getValue().object());
+        assertEquals(PREFIX + "model/model.pkl", args.getValue().key());
     }
 
     @Test
     void readErrors_areIOExceptions() throws Exception {
-        when(minio.getObject(any(GetObjectArgs.class))).thenThrow(new InsufficientDataException("connection reset"));
+        when(s3.getObject(any(GetObjectRequest.class))).thenThrow(SdkClientException.create("connection reset"));
         assertThrows(IOException.class, () -> store.open(LOCATION, new ArtifactFile("MLmodel", 1)));
     }
 
-    /** Through ArtifactService: a location outside the allow-list never reaches MinIO. */
+    /** Through ArtifactService: a location outside the allow-list never reaches S3. */
     @Test
     void locationsOutsideTheAllowList_areNeverListed() {
         ArtifactLocator locator = new ArtifactLocator() {
@@ -150,21 +158,21 @@ class S3ArtifactStoreTest {
 
         assertThrows(ArtifactNotAvailableException.class,
                 () -> service.resolve(ArtifactServiceTest.spec()));
-        verify(minio, never()).listObjects(any(ListObjectsArgs.class));
+        verify(s3, never()).listObjectsV2(any(ListObjectsV2Request.class));
     }
 
     @Test
     void configuration_createsTheClientAndStore_onlyWithAllThreeSettings() {
         ApplicationContextRunner runner = new ApplicationContextRunner().withUserConfiguration(S3Configuration.class);
-        runner.run(ctx -> assertThat(ctx).doesNotHaveBean(MinioClient.class).doesNotHaveBean(S3ArtifactStore.class));
-        runner.withPropertyValues("mlflow.s3.endpoint.url=http://minio:9000", "mlflow.s3.access.key=a")
-                .run(ctx -> assertThat(ctx).doesNotHaveBean(MinioClient.class));
+        runner.run(ctx -> assertThat(ctx).doesNotHaveBean(S3Client.class).doesNotHaveBean(S3ArtifactStore.class));
+        runner.withPropertyValues("mlflow.s3.endpoint.url=http://silo:9000", "mlflow.s3.access.key=a")
+                .run(ctx -> assertThat(ctx).doesNotHaveBean(S3Client.class));
         // Environment-variable form (MLFLOW_S3_ENDPOINT_URL, …), as docker-compose.yml sets it.
-        runner.withPropertyValues("mlflow.s3.endpoint.url=http://minio:9000", "mlflow.s3.access.key=a",
+        runner.withPropertyValues("mlflow.s3.endpoint.url=http://silo:9000", "mlflow.s3.access.key=a",
                         "mlflow.s3.secret.key=b")
-                .run(ctx -> assertThat(ctx).hasSingleBean(MinioClient.class).hasSingleBean(S3ArtifactStore.class));
+                .run(ctx -> assertThat(ctx).hasSingleBean(S3Client.class).hasSingleBean(S3ArtifactStore.class));
         // application.yml form.
-        runner.withPropertyValues("mlflow.s3-endpoint-url=http://minio:9000", "mlflow.s3-access-key=a",
+        runner.withPropertyValues("mlflow.s3-endpoint-url=http://silo:9000", "mlflow.s3-access-key=a",
                         "mlflow.s3-secret-key=b")
                 .run(ctx -> assertThat(ctx).hasSingleBean(S3ArtifactStore.class));
     }

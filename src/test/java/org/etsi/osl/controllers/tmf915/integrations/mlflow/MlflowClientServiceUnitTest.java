@@ -44,7 +44,7 @@ class MlflowClientServiceUnitTest {
 
     @BeforeEach
     void setUp() {
-        clientService = new MlflowClientService(mlflowClient, restTemplate, (io.minio.MinioClient) null);
+        clientService = new MlflowClientService(mlflowClient, restTemplate, (software.amazon.awssdk.services.s3.S3Client) null);
     }
 
     @Test

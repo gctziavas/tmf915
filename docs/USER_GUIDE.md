@@ -26,8 +26,8 @@ The stack runs with Docker Compose. The `tmf915` image builds the application fr
 | `mysql` | 3306 | Database for the API (`aim915db`) and Keycloak |
 | `keycloak` | 8080 | Issues access tokens (realm `openslice`) |
 | `mlflow` | 5000 | Model tracking server (`full` profile only) |
-| `minio` | 9010 (API), 9011 (console) | Artifact storage for MLflow (`full` profile only) |
-| `minio-init` | none | Creates the `mlflow` bucket, then exits (`full` profile only) |
+| `silo` | 9010 (API), 9011 (console) | Artifact storage for MLflow, S3 (`full` profile only) |
+| `silo-init` | none | Creates the `mlflow` bucket, then exits (`full` profile only) |
 
 ### 1.1 Token issuer
 
@@ -43,25 +43,25 @@ Swagger UI signs in through `localhost:8080` too. For Swagger from another machi
 
 ### 1.2 Start
 
-**Everything local** (MySQL, Keycloak, MinIO, MLflow, API):
+**Everything local** (MySQL, Keycloak, silo, MLflow, API):
 
 ```bash
 docker compose --profile full up -d --build
 ```
 
-MinIO no longer publishes container images, so the `full` profile uses unmodified mirrors of the last official builds (`gtziavas/minio-mirror`, `gtziavas/mc-mirror`). They exist for linux/amd64 only; on ARM machines (Apple Silicon, ARM servers) Docker has to emulate them, which is slower, or point `MLFLOW_S3_ENDPOINT_URL` at an S3 store of your own.
+The `full` profile's S3 store is silo (`pgsty/silo`), an open-source fork of MinIO, which no longer publishes container images. Any S3 service works instead: point `MLFLOW_S3_ENDPOINT_URL` at it.
 
-The one-shot `minio-init` service creates the `mlflow` bucket that MLflow stores artifacts in (`s3://mlflow/`), then exits; `mlflow` starts after it. The MinIO console is at http://localhost:9011 (`minioadmin` / `minioadmin`).
+The one-shot `silo-init` service creates the `mlflow` bucket that MLflow stores artifacts in (`s3://mlflow/`), then exits; `mlflow` starts after it. The silo console is at http://localhost:9011 (`minioadmin` / `minioadmin`).
 
-**With an existing MLflow and MinIO:** start only MySQL, Keycloak and the API, and point the API at your servers:
+**With an existing MLflow and S3 store:** start only MySQL, Keycloak and the API, and point the API at your servers:
 
 ```bash
 export MLFLOW_TRACKING_URI=http://<mlflow-host>:5000
-export MLFLOW_S3_ENDPOINT_URL=http://<minio-host>:9010
+export MLFLOW_S3_ENDPOINT_URL=http://<s3-host>:9010
 docker compose up -d --build
 ```
 
-If you don't set them, the API looks for the `full` profile's services (`http://mlflow:5000`, `http://minio:9000`). To run without MLflow at all, set `MLFLOW_ENABLED=false` in `docker-compose.yml`: the catalog and models can then be managed, but nothing is synced or deployed.
+If you don't set them, the API looks for the `full` profile's services (`http://mlflow:5000`, `http://silo:9000`). To run without MLflow at all, set `MLFLOW_ENABLED=false` in `docker-compose.yml`: the catalog and models can then be managed, but nothing is synced or deployed.
 
 The first start takes several minutes: MySQL initialises its data, and Keycloak creates its database schema before it answers on port 8080. The API waits for MySQL; requests that need a token fail until Keycloak is up. Later starts are quick.
 
@@ -84,7 +84,7 @@ In Swagger UI, click **Authorize**, choose the `keycloak` scheme with client `os
 
 ```bash
 docker compose down          # stop, keep data
-docker compose down -v       # stop and delete all data (MySQL, MinIO)
+docker compose down -v       # stop and delete all data (MySQL, silo)
 ```
 
 ---
@@ -235,7 +235,7 @@ Settings live in `src/main/resources/application.yml`. In Docker Compose, overri
 | `spring.security.oauth2.resourceserver.jwt.jwk-set-uri` | Keycloak certs URL | Where the API fetches Keycloak's signing keys. |
 | `mlflow.enabled` | `true` | MLflow integration. With `false`, the API runs without MLflow: specifications and models can be created and read, but nothing is synced from MLflow or deployed. |
 | `mlflow.tracking-uri` | `http://127.0.0.1:5000` | MLflow server. |
-| `mlflow.s3-endpoint-url`, `s3-access-key`, `s3-secret-key` | empty | MinIO/S3 holding the model artifacts. Also set by the environment variables `MLFLOW_S3_ENDPOINT_URL`, `MLFLOW_S3_ACCESS_KEY`, `MLFLOW_S3_SECRET_KEY`, which win. Used by the MLflow sync and by model downloads; without them, nothing can be downloaded. |
+| `mlflow.s3-endpoint-url`, `s3-access-key`, `s3-secret-key` | empty | The S3 store (e.g. silo) holding the model artifacts. Also set by the environment variables `MLFLOW_S3_ENDPOINT_URL`, `MLFLOW_S3_ACCESS_KEY`, `MLFLOW_S3_SECRET_KEY`, which win. Used by the MLflow sync and by model downloads; without them, nothing can be downloaded. |
 | `mlflow.sync.enabled` | `true` | Publish MLflow models to the catalog automatically. |
 | `aimodel.catalog.sync.interval-ms` | `60000` | How often to look for new models, on every platform. If unset, `mlflow.sync.interval-ms` is used (the setting's earlier name, still read). |
 | `aimodel.catalog.sync.full-interval-ms` | `600000` | How often to re-read all models (in between, only new ones are fetched). If unset, `mlflow.sync.full-interval-ms` is used. |
@@ -262,7 +262,7 @@ Settings live in `src/main/resources/application.yml`. In Docker Compose, overri
 
 ### 8.1 Docker hosts at runtime
 
-Users with `ROLE_ADMIN` (in the demo realm, `admin`) can allow more Docker daemons without a restart. The API stores them in its database; they count at once, on every instance, alongside `mlflow.docker.host` and `mlflow.docker.allowed-hosts`. The API server needs network access to the daemon. The API server downloads the model files from MinIO itself and sends them with the build, so the daemon does not need MinIO; it needs Docker Hub (the `python:<version>-slim` base image), the Debian package mirrors (`nginx`, `mlflow.docker.system-packages`) and PyPI (the model's requirements).
+Users with `ROLE_ADMIN` (in the demo realm, `admin`) can allow more Docker daemons without a restart. The API stores them in its database; they count at once, on every instance, alongside `mlflow.docker.host` and `mlflow.docker.allowed-hosts`. The API server needs network access to the daemon. The API server downloads the model files from S3 itself and sends them with the build, so the daemon does not need S3; it needs Docker Hub (the `python:<version>-slim` base image), the Debian package mirrors (`nginx`, `mlflow.docker.system-packages`) and PyPI (the model's requirements).
 
 ```bash
 # List: the default host, the configured ones, then those added here, each with its source
@@ -289,12 +289,12 @@ Users without `ROLE_ADMIN` get `403`.
 |---|---|
 | Every call returns `401` | The token is expired, or its issuer doesn't match `keycloak.issuer-uri`. Get a new token from the exact URL configured (see 1.1). |
 | `403` | The user lacks the realm role `ROLE_USER`. |
-| A newly logged model is not in the catalog | Wait one or two minutes. Then check the API log (`docker compose logs tmf915 \| grep "Catalog sync"`). "no artifacts were found" means the files are not in MinIO yet; the API retries every 10 minutes. "the platform is still writing it" means MLflow reports the model pending; if the logging script stopped during `log_model`, it stays so: log the model again. |
+| A newly logged model is not in the catalog | Wait one or two minutes. Then check the API log (`docker compose logs tmf915 \| grep "Catalog sync"`). "no artifacts were found" means the files are not in SO yet; the API retries every 10 minutes. "the platform is still writing it" means MLflow reports the model pending; if the logging script stopped during `log_model`, it stays so: log the model again. |
 | Model stays `reserved` | `startDate` is in the future, the image is still building (minutes), or the `platform=mlflow` characteristic is missing. |
-| Model goes back to `designed` | Read the last `note`. It gives a short reason and a reference, for example `Image build failed (reference 3f2c9a1b; details are in the server log)`. Find the details with `docker compose logs tmf915 \| grep 3f2c9a1b`. "model files not found": the artifacts are missing in MinIO. "No free host port": every port in `host-port-start`–`host-port-end` is taken. "Docker host not allowed": the model's `dockerHost` is no longer allowed; see 8.1. |
+| Model goes back to `designed` | Read the last `note`. It gives a short reason and a reference, for example `Image build failed (reference 3f2c9a1b; details are in the server log)`. Find the details with `docker compose logs tmf915 \| grep 3f2c9a1b`. "model files not found": the artifacts are missing in S3. "No free host port": every port in `host-port-start`–`host-port-end` is taken. "Docker host not allowed": the model's `dockerHost` is no longer allowed; see 8.1. |
 | Model disappeared from `active` after a day | `endDate` defaults to one day after `startDate`. Set `endDate` when deploying. |
 | `endpoint` not reachable | With the local Docker socket the endpoint host is `localhost`. Set `aimodel.deployment.serving-base-url` (environment variable `AIMODEL_DEPLOYMENT_SERVING_BASE_URL`) to the address clients use, and redeploy; models deployed earlier keep their old endpoint. Or deploy with a `tcp://` `dockerHost`. |
-| `404` when downloading a model (`…/artifacts`) | The body says why. "downloadable=false": the publisher opted out. "has no download in format …": that format is not offered for this model; see its attachments. "has no downloadable artifact": the files are not in MinIO, are outside `aimodel.artifacts.allowed-locations`, or the API has no S3 settings; the API log (`grep "AiModelSpecification <id>"`) says which. |
+| `404` when downloading a model (`…/artifacts`) | The body says why. "downloadable=false": the publisher opted out. "has no download in format …": that format is not offered for this model; see its attachments. "has no downloadable artifact": the files are not in S3, are outside `aimodel.artifacts.allowed-locations`, or the API has no S3 settings; the API log (`grep "AiModelSpecification <id>"`) says which. |
 | `413` when downloading a model | Larger than `aimodel.artifacts.max-download-bytes`. |
 | Downloaded zip is incomplete | The download took longer than `aimodel.artifacts.download-timeout` (log: `Model download failed … DownloadTimeoutException`). Raise it, or download from closer to the server. |
 | `415 Unsupported Media Type` | Send `Content-Type: application/json`. |

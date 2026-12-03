@@ -17,7 +17,7 @@ spring:
 
 mlflow:
   enabled: true
-  # Integration tests need a real MLflow, MinIO and Docker daemon. Point them at yours with
+  # Integration tests need a real MLflow, S3 store (silo) and Docker daemon. Point them at yours with
   # TMF915_IT_MLFLOW_URI, TMF915_IT_S3_URL and TMF915_IT_DOCKER_HOST.
   tracking-uri: "${TMF915_IT_MLFLOW_URI:http://localhost:5000}"
   connection-timeout: 30000
