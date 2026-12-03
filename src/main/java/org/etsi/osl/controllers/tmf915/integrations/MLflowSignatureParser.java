@@ -58,6 +58,10 @@ public class MLflowSignatureParser {
                 case "boolean":
                     dataRowNode.add(false);
                     break;
+                case "datetime":
+                    // MLflow converts the column to datetime64: a placeholder string would be refused.
+                    dataRowNode.add("2026-01-01T00:00:00");
+                    break;
                 default:
                     dataRowNode.add("sample_string");
             }

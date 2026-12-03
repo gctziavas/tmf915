@@ -516,9 +516,15 @@ public class MlflowDeploymentService {
      * Reads the MLmodel file directly from the running container.
      */
     public String readMlmodelFromContainer(String containerId, String targetHost) throws IOException {
-        ProcessRunner.ProcessResult result = docker(targetHost, "exec", containerId, "cat", "/opt/ml/model/MLmodel");
+        return readModelFileFromContainer(containerId, targetHost, "MLmodel");
+    }
+
+    /** A file of the model directory ({@code /opt/ml/model/<fileName>}) in a running model container. */
+    public String readModelFileFromContainer(String containerId, String targetHost, String fileName) throws IOException {
+        ProcessRunner.ProcessResult result = docker(targetHost, "exec", containerId, "cat", "/opt/ml/model/" + fileName);
         if (!result.succeeded()) {
-            throw new IOException("Failed to read MLmodel from container: " + result.outputTail(ERROR_OUTPUT_CHARS));
+            throw new IOException("Failed to read " + fileName + " from container: "
+                    + result.outputTail(ERROR_OUTPUT_CHARS));
         }
         return result.stdout();
     }

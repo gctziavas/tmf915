@@ -465,26 +465,44 @@ public class MlflowModelService {
         addCharacteristicToModel(aiModel, "hostPort", String.valueOf(deploy.getHostPort()), "integer");
         addCharacteristicToModel(aiModel, "imageName", deploy.getImageName(), "string");
         
-        Object examplePayload;
-        try {
-            String targetHost = deploy.getDockerHost() != null ? deploy.getDockerHost() : deploymentService.getDockerHost();
-            String mlmodelYaml = deploymentService.readMlmodelFromContainer(deploy.getContainerId(), targetHost);
-            examplePayload = org.etsi.osl.controllers.tmf915.integrations.MLflowSignatureParser.generateInferencePayload(mlmodelYaml);
-        } catch (Exception e) {
-            log.warn("Failed to generate dynamic inference payload from container {}, falling back to default dummy payload. Reason: {}", deploy.getContainerId(), e.getMessage());
-            
-            // Fallback to unstructured parsed object so it doesn't escape via Jackson
-            try {
-                examplePayload = new com.fasterxml.jackson.databind.ObjectMapper().readTree("{\n  \"message\": \"WARNING: Could not extract signature from MLmodel\",\n  \"dataframe_split\": {\n    \"columns\": [\"feature1\"],\n    \"data\": [[1.0]]\n  }\n}");
-            } catch (Exception parseEx) {
-                 examplePayload = "fallback_error";
-            }
-        }
-        
+        Object examplePayload = inferencePayloadExample(deploy);
         addCharacteristicToModelObj(aiModel, "inferencePayloadExample", examplePayload, "object");
 
         // In memory only: the scheduler records these and sets ACTIVE in its own transaction.
         log.info("AiModel {} deployed – endpoint {}", aiModel.getId(), deploy.getInvocationsUrl());
+    }
+
+    /**
+     * A request body the model accepts. Preferably the example MLflow logged with the model
+     * ({@code serving_input_example.json}, from {@code log_model(input_example=...)}): real values, in the
+     * model's own format. Otherwise one built from the signature, with placeholder values.
+     */
+    private Object inferencePayloadExample(MlflowDeploymentService.DeployResult deploy) {
+        String targetHost = deploy.getDockerHost() != null ? deploy.getDockerHost() : deploymentService.getDockerHost();
+        try {
+            String logged = deploymentService.readModelFileFromContainer(
+                    deploy.getContainerId(), targetHost, "serving_input_example.json");
+            if (logged != null && !logged.isBlank()) {
+                com.fasterxml.jackson.databind.JsonNode example = new com.fasterxml.jackson.databind.ObjectMapper().readTree(logged);
+                if (example != null && example.isObject()) {
+                    return example;
+                }
+            }
+        } catch (Exception e) {
+            log.debug("No logged input example in container {}: {}", deploy.getContainerId(), e.getMessage());
+        }
+        try {
+            String mlmodelYaml = deploymentService.readMlmodelFromContainer(deploy.getContainerId(), targetHost);
+            return org.etsi.osl.controllers.tmf915.integrations.MLflowSignatureParser.generateInferencePayload(mlmodelYaml);
+        } catch (Exception e) {
+            log.warn("Failed to generate dynamic inference payload from container {}, falling back to default dummy payload. Reason: {}", deploy.getContainerId(), e.getMessage());
+            // Fallback to unstructured parsed object so it doesn't escape via Jackson
+            try {
+                return new com.fasterxml.jackson.databind.ObjectMapper().readTree("{\n  \"message\": \"WARNING: Could not extract signature from MLmodel\",\n  \"dataframe_split\": {\n    \"columns\": [\"feature1\"],\n    \"data\": [[1.0]]\n  }\n}");
+            } catch (Exception parseEx) {
+                return "fallback_error";
+            }
+        }
     }
 
     /** Characteristics a deployment sets on the model (see {@link #updateModelAfterDeploy}). */

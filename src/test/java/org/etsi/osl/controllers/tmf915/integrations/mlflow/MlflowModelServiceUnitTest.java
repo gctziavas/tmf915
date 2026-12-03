@@ -105,6 +105,27 @@ class MlflowModelServiceUnitTest {
     }
 
     @Test
+    void payloadExample_isTheOneMlflowLoggedWithTheModel() throws Exception {
+        AiModel m = model("11111111-aaaa", "wind");
+        when(deploymentService.imageExists(anyString(), any())).thenReturn(true);
+        when(deploymentService.deployContainer(anyString(), anyString(), any(), any(), eq("11111111-aaaa")))
+                .thenReturn(new MlflowDeploymentService.DeployResult("c1", "http://localhost:3001",
+                        "img", true, "ok", null, 3001));
+        when(deploymentService.readModelFileFromContainer(eq("c1"), any(), eq("serving_input_example.json")))
+                .thenReturn("{\"dataframe_split\": {\"columns\": [\"timestamp\", \"wind_speed\"], "
+                        + "\"data\": [[\"2026-01-02T01:11:00\", 7.6]]}}");
+        when(deploymentService.readMlmodelFromContainer(anyString(), any())).thenThrow(new IOException("not needed"));
+
+        service.buildAndDeployFromUri(m, "s3://mlflow/1/m", "img", "wind-11111111", null, null);
+
+        Object example = m.getServiceCharacteristic().stream()
+                .filter(c -> "inferencePayloadExample".equals(c.getName())).findFirst().orElseThrow().getValue();
+        String json = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(example);
+        assertTrue(json.contains("2026-01-02T01:11:00"), json);
+        assertFalse(json.contains("sample_string"), json);
+    }
+
+    @Test
     void clearDeploymentCharacteristics_removesWhatAStoppedModelMustNotAdvertise() {
         AiModel m = model("1", "x");
         for (String name : List.of("platform", "containerId", "hostPort", "endpoint", "deployedAt",
