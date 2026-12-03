@@ -241,7 +241,9 @@ Settings live in `src/main/resources/application.yml`. In Docker Compose, overri
 | `mlflow.docker.host` | local socket | Default Docker daemon for deployments. |
 | `mlflow.docker.allowed-hosts` | empty | Other Docker daemons clients may name in the `dockerHost` characteristic, comma-separated (for example `tcp://10.0.0.5:2375,tcp://10.0.0.6:2375`). `mlflow.docker.host` is always allowed. |
 | `mlflow.docker.host-port-start`, `host-port-end` | `3000`–`7000` | Port range for model endpoints. |
-| `mlflow.docker.env-manager` | `local` | Python environment used to build images (`local`, `virtualenv`, `uv`). |
+| `mlflow.docker.env-manager` | `local` | Python environment used to build images (`local`, `virtualenv`, `uv`). With `local`, a failed build is retried once with `virtualenv`. |
+| `mlflow.docker.system-packages` | `libgomp1` | Debian packages added to every serving image, comma-separated. `libgomp1` is needed by LightGBM, XGBoost and other OpenMP libraries, and is missing from the `python:<version>-slim` image MLflow builds on. Empty: MLflow's Dockerfile unchanged. An invalid name stops the application at startup. |
+| `mlflow.docker.build-timeout-minutes` | `20` | Limit for one image build (generating the Dockerfile and `docker build`). Images with AutoML libraries such as AutoGluon took 7 to 11 minutes in testing. |
 | `mlflow.docker.command-timeout-seconds` | `30` | Timeout for Docker commands other than the image build. |
 | `aimodel.specification.default-lifecycle-status` | `Active` | `lifecycleStatus` given to specifications created from MLflow. |
 | `aimodel.deployment.serving-base-url` | empty | Public base of model endpoints on the default Docker host. `http://models.example.com` gives `http://models.example.com:<port>/invocations`; a template such as `https://gateway.example.com/models/{port}` replaces `{port}`. Empty: the Docker host's address (`localhost` for a local socket). Deployments on another `dockerHost` keep that host's address. An invalid value stops the application at startup. |

@@ -16,10 +16,20 @@ import java.util.List;
 public interface PlatformDeployer {
 
     /**
-     * Returns {@code true} if this deployer can handle the given model
-     * (typically by inspecting a {@code platform} characteristic).
+     * Returns {@code true} if this deployer can handle the given model: typically when the
+     * model's {@code platform} (where its files come from) is one this deployer reads, and its
+     * {@link DeploymentTargets#of deployment target} (where it is served) is {@link #deploymentTarget()}.
      */
     boolean supports(AiModel model);
+
+    /**
+     * The {@value DeploymentTargets#CHARACTERISTIC} this deployer serves, lower-case, for example
+     * {@value DeploymentTargets#DOCKER} or {@code kserve}. Clients may only request targets some
+     * deployer offers ({@code 400} otherwise). Default: {@value DeploymentTargets#DOCKER}.
+     */
+    default String deploymentTarget() {
+        return DeploymentTargets.DOCKER;
+    }
 
     /**
      * Starts serving the model and returns the characteristics to record on it: at least an

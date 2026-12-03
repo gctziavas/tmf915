@@ -114,7 +114,8 @@ Content-Type: application/json
 |---|---|
 | `state` | `reserved` deploys. `designed` or `feasibilityChecked` only create the record. `active`, `inactive` and `terminated` are rejected with `400`. |
 | `aiModelSpecification`, `software` | Required (`400` otherwise). For `software`, `[{"id": "mlflow"}]` is enough. |
-| `platform` characteristic | **Required to deploy**: it selects the deployer (`mlflow`). Without a matching deployer, the model stays `reserved` and nothing happens. |
+| `platform` characteristic | **Required to deploy**: where the model's files come from (`mlflow`). Together with `deploymentTarget` it selects the deployer. Without a matching deployer, the model stays `reserved` and nothing happens. |
+| `deploymentTarget` characteristic | Optional. Where the model is served: `docker` (the default when absent), or another target a deployer on this server offers. `external` records a model served elsewhere: it is never deployed, and requesting `reserved` for it is rejected (`400`). Case-insensitive. Any other value is rejected (`400`) with the list of available targets. |
 | `dockerHost` characteristic | Optional. The Docker daemon to run on. Default: the server's `mlflow.docker.host`. Any other value must be in the server's `mlflow.docker.allowed-hosts`; otherwise `400`. |
 | Server-owned characteristics | `containerId`, `imageName`, `hostPort`, `endpoint`, `deployedAt` and `inferencePayloadExample` are written by the server only. If a request contains them (on POST or PATCH), they are dropped without an error, so reading a model and sending it back is safe. |
 | `startDate` / `endDate` | Optional. Default: now, and **now + 1 day**. Deployment starts at `startDate`; the model is torn down at `endDate`. Always set `endDate` for long-lived deployments. |
@@ -466,7 +467,8 @@ Deployment is platform-agnostic. The lifecycle service and the scheduler handle 
 
 ```java
 public interface PlatformDeployer {
-    boolean supports(AiModel model);                                  // e.g. platform characteristic == "kserve"
+    boolean supports(AiModel model);                                  // platform and deploymentTarget match
+    default String deploymentTarget() { return "docker"; }            // the target this deployer serves
     List<Characteristic> deploy(AiModel model) throws IOException;    // start serving; return endpoint and IDs
     void undeploy(AiModel model);                                     // stop serving and free resources
     default void validateCharacteristics(List<Characteristic> c) {}   // reject client input with 400
@@ -476,7 +478,7 @@ public interface PlatformDeployer {
 To add one, for example KServe:
 
 1. Create `integrations/kserve/KServeDeployer implements PlatformDeployer`, annotated `@Service` and `@ConditionalOnProperty("kserve.enabled")`.
-2. **`supports`:** return true when the model's `platform` characteristic is your value (`kserve`). Clients select your platform by sending that characteristic.
+2. **`supports` and `deploymentTarget`:** `platform` says where a model's files come from and `deploymentTarget` where it is served, so a KServe deployer of MLflow models returns true when `platform` is `mlflow` and `DeploymentTargets.of(model)` is `kserve`, and returns `"kserve"` from `deploymentTarget()`. Clients select it by sending `deploymentTarget=kserve`; the API accepts only targets some deployer offers, plus `docker` and `external`.
 3. **`deploy`** runs on a scheduler thread, **outside any database transaction**, with a detached copy of the model. It may take minutes; no database connection is held meanwhile.
    - Read your inputs from the model's `serviceCharacteristic`, and from its specification's `specCharacteristic` (for example `artifactUri` or `loggedModelId`).
    - Start the deployment and wait until it serves.

@@ -121,6 +121,7 @@ public class AiModelLifecycleService {
         validateCharacteristics(aiModelCreate.getServiceCharacteristic());
 
         if (requestedState == ServiceStateType.RESERVED) {
+            requireDeployable(DeploymentTargets.of(aiModelCreate.getServiceCharacteristic()));
             applyDefaultDates(aiModelCreate);
             enrichCharacteristicsFromSpecification(aiModelCreate);
         }
@@ -161,6 +162,12 @@ public class AiModelLifecycleService {
         log.info("Updating AiModel {} (requestedState={})", id, requestedState);
 
         if (requestedState == ServiceStateType.RESERVED) {
+            // Characteristics merge by name on PATCH: the stored target applies unless this request sets one.
+            requireDeployable(DeploymentTargets.requested(aiModelUpdate.getServiceCharacteristic())
+                    .orElseGet(() -> {
+                        AiModel stored = repoService.findAiModelById(id);
+                        return stored != null ? DeploymentTargets.of(stored) : DeploymentTargets.DOCKER;
+                    }));
             AiModel deployed = handleDeploy(id, aiModelUpdate);
             eventPublisher.publishEvent(new AiModelDomainEvent(deployed, AiModelDomainEvent.EventKind.STATE_CHANGE));
             return deployed;
@@ -232,8 +239,39 @@ public class AiModelLifecycleService {
     }
 
     private void validateCharacteristics(List<Characteristic> characteristics) {
+        DeploymentTargets.requested(characteristics).ifPresent(target -> {
+            Set<String> known = knownDeploymentTargets();
+            if (!known.contains(target)) {
+                throw new IllegalArgumentException(DeploymentTargets.CHARACTERISTIC + " '" + target
+                        + "' is not available on this server. Available: " + String.join(", ", known) + ".");
+            }
+        });
         for (PlatformDeployer deployer : deployers) {
             deployer.validateCharacteristics(characteristics);
+        }
+    }
+
+    /** {@value DeploymentTargets#DOCKER}, {@value DeploymentTargets#EXTERNAL}, and every deployer's target. */
+    private Set<String> knownDeploymentTargets() {
+        Set<String> known = new java.util.TreeSet<>(Set.of(DeploymentTargets.DOCKER, DeploymentTargets.EXTERNAL));
+        for (PlatformDeployer deployer : deployers) {
+            String target = deployer.deploymentTarget();
+            if (target != null && !target.isBlank()) {
+                known.add(target.strip().toLowerCase(java.util.Locale.ROOT));
+            }
+        }
+        return known;
+    }
+
+    /**
+     * Rejects deploying a model recorded as served elsewhere ({@value DeploymentTargets#EXTERNAL}):
+     * no deployer would act, and it would stay {@code reserved} for good.
+     */
+    private static void requireDeployable(String target) {
+        if (DeploymentTargets.EXTERNAL.equals(target)) {
+            throw new IllegalArgumentException(DeploymentTargets.CHARACTERISTIC + " '" + DeploymentTargets.EXTERNAL
+                    + "' marks a model served elsewhere; it cannot be deployed here (state reserved). "
+                    + "Remove the characteristic, or set it to " + DeploymentTargets.DOCKER + ", to deploy it.");
         }
     }
 

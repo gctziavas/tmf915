@@ -7,8 +7,11 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -16,13 +19,15 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Service for building and deploying MLflow model Docker containers.
  *
  * Mirrors the Python mlflow_model_image_builder pattern:
  * <ol>
- *   <li><b>Build</b> – {@code mlflow models build-docker} creates an image from a run</li>
+ *   <li><b>Build</b> – {@code mlflow models generate-dockerfile}, plus the configured system
+ *       packages ({@code mlflow.docker.system-packages}), then {@code docker build}</li>
  *   <li><b>Deploy</b> – {@code docker run} starts a container, scanning a port range</li>
  *   <li><b>Stop</b> – {@code docker stop / docker rm} tears down the container</li>
  * </ol>
@@ -47,7 +52,8 @@ public class MlflowDeploymentService {
     /** Container label unique to one {@code docker run} attempt. */
     public static final String LABEL_ATTEMPT = "tmf915.deployAttempt";
 
-    private static final Duration BUILD_TIMEOUT = Duration.ofMinutes(10);
+    /** A Debian package name, as apt accepts it. */
+    private static final Pattern PACKAGE_NAME = Pattern.compile("[a-z0-9][a-z0-9+.-]+");
 
     /** How much command output goes into error messages. */
     private static final int ERROR_OUTPUT_CHARS = 2000;
@@ -74,6 +80,14 @@ public class MlflowDeploymentService {
 
     @Value("${mlflow.docker.command-timeout-seconds:30}")
     private int commandTimeoutSeconds;
+
+    /** Debian packages added to every serving image; see {@link #withSystemPackages}. */
+    @Value("${mlflow.docker.system-packages:libgomp1}")
+    private String systemPackages = "libgomp1";
+
+    /** Limit for one build attempt: generating the Dockerfile and building the image. */
+    @Value("${mlflow.docker.build-timeout-minutes:20}")
+    private int buildTimeoutMinutes = 20;
 
     @Value("${mlflow.s3-endpoint-url:}")
     private String s3EndpointUrl;
@@ -143,40 +157,139 @@ public class MlflowDeploymentService {
 
         String lastError = null;
         for (String mgr : managersToTry) {
-            List<String> cmd = List.of("mlflow", "models", "build-docker",
-                    "--model-uri", modelUri,
-                    "--name", imageName,
-                    "--env-manager", mgr,
-                    "--enable-mlserver");
-
-            Map<String, String> env = new HashMap<>();
-            env.put("MLFLOW_TRACKING_URI", trackingUri);
-            applyDockerHost(env, targetHost);
-            applyS3Env(env);
-
-            log.debug("Executing: {}", String.join(" ", cmd));
+            Path context = Files.createTempDirectory("tmf915-image-");
             try {
-                ProcessRunner.ProcessResult result = processRunner.run(cmd, env, BUILD_TIMEOUT);
-                if (result.succeeded()) {
+                lastError = buildOnce(modelUri, imageName, targetHost, mgr, context);
+                if (lastError == null) {
                     log.info("Docker image '{}' built successfully (env_manager={})", imageName, mgr);
                     return new BuildResult(imageName, modelUri, targetHost, true,
                             "Docker image built successfully (env_manager=" + mgr + ")");
                 }
-                lastError = result.timedOut()
-                        ? "Build timed out after " + BUILD_TIMEOUT.toMinutes() + " minutes"
-                        : "Build failed (exit " + result.exitCode() + "): " + result.outputTail(ERROR_OUTPUT_CHARS);
                 log.warn("Image build with env_manager={} failed: {}", mgr, lastError);
             } catch (IOException e) {
                 if (Thread.currentThread().isInterrupted()) {
                     throw new IOException("Build interrupted", e);
                 }
                 lastError = e.getMessage();
+            } finally {
+                deleteRecursively(context);
             }
         }
 
         String msg = "Build failed: " + (lastError != null ? lastError : "unknown error");
         log.error(msg);
         return new BuildResult(imageName, modelUri, targetHost, false, msg);
+    }
+
+    /**
+     * One build attempt: {@code mlflow models generate-dockerfile} writes MLflow's Dockerfile and the
+     * model into {@code context}, the configured system packages are added to it, and
+     * {@code docker build} builds it on the target host.
+     *
+     * <p>Not {@code mlflow models build-docker}: it cannot add system packages, and the image MLflow
+     * uses for {@code --env-manager local} ({@code python:<version>-slim}) lacks {@code libgomp1},
+     * which LightGBM, XGBoost and other OpenMP libraries load at import.
+     *
+     * @return null on success, else the reason it failed
+     */
+    private String buildOnce(String modelUri, String imageName, String targetHost, String mgr, Path context)
+            throws IOException {
+        long deadline = System.nanoTime() + buildTimeout().toNanos();
+
+        Map<String, String> mlflowEnv = new HashMap<>();
+        mlflowEnv.put("MLFLOW_TRACKING_URI", trackingUri);
+        applyS3Env(mlflowEnv);
+        List<String> generate = List.of("mlflow", "models", "generate-dockerfile",
+                "--model-uri", modelUri,
+                "--output-directory", context.toString(),
+                "--env-manager", mgr);
+        log.debug("Executing: {}", String.join(" ", generate));
+        ProcessRunner.ProcessResult result = processRunner.run(generate, mlflowEnv, buildTimeout());
+        if (!result.succeeded()) {
+            return failure("Dockerfile generation", result);
+        }
+
+        Path dockerfile = context.resolve("Dockerfile");
+        if (!Files.isRegularFile(dockerfile)) {
+            return "Dockerfile generation produced no Dockerfile";
+        }
+        Files.writeString(dockerfile, withSystemPackages(Files.readString(dockerfile), packageList()));
+
+        Duration left = Duration.ofNanos(Math.max(deadline - System.nanoTime(), 0));
+        List<String> build = List.of("docker", "build", "-t", imageName, context.toString());
+        log.debug("Executing: {}", String.join(" ", build));
+        result = processRunner.run(build, dockerEnv(targetHost), left);
+        return result.succeeded() ? null : failure("docker build", result);
+    }
+
+    private String failure(String step, ProcessRunner.ProcessResult result) {
+        return result.timedOut()
+                ? step + " timed out (build timeout " + buildTimeoutMinutes + " minutes)"
+                : step + " failed (exit " + result.exitCode() + "): " + result.outputTail(ERROR_OUTPUT_CHARS);
+    }
+
+    /**
+     * Adds a {@code RUN apt-get install} of {@code packages} right after the Dockerfile's last
+     * {@code FROM}, the stage that serves. Unchanged when there are no packages.
+     *
+     * @throws IOException if the Dockerfile has no {@code FROM} line
+     */
+    static String withSystemPackages(String dockerfile, List<String> packages) throws IOException {
+        if (packages.isEmpty()) {
+            return dockerfile;
+        }
+        List<String> lines = new ArrayList<>(List.of(dockerfile.split("\\R", -1)));
+        int from = -1;
+        for (int i = 0; i < lines.size(); i++) {
+            if (lines.get(i).strip().toUpperCase(Locale.ROOT).startsWith("FROM ")) {
+                from = i;
+            }
+        }
+        if (from < 0) {
+            throw new IOException("The generated Dockerfile has no FROM line");
+        }
+        lines.add(from + 1, "RUN apt-get -y update && apt-get install -y --no-install-recommends "
+                + String.join(" ", packages) + " && rm -rf /var/lib/apt/lists/*");
+        return String.join("\n", lines);
+    }
+
+    /** {@code mlflow.docker.system-packages} as a list: comma- or space-separated. */
+    List<String> packageList() {
+        return parsePackages(systemPackages);
+    }
+
+    static List<String> parsePackages(String value) {
+        if (value == null || value.isBlank()) {
+            return List.of();
+        }
+        return Stream.of(value.split("[,\\s]+")).filter(s -> !s.isBlank()).toList();
+    }
+
+    /** Fails startup on a package name apt would not accept, which could also inject Dockerfile lines. */
+    static void validateSystemPackages(String value) {
+        for (String name : parsePackages(value)) {
+            if (!PACKAGE_NAME.matcher(name).matches()) {
+                throw new IllegalStateException("mlflow.docker.system-packages: not a Debian package name: " + name);
+            }
+        }
+    }
+
+    private Duration buildTimeout() {
+        return Duration.ofMinutes(buildTimeoutMinutes);
+    }
+
+    private static void deleteRecursively(Path dir) {
+        try (Stream<Path> paths = Files.walk(dir)) {
+            paths.sorted(Comparator.reverseOrder()).forEach(p -> {
+                try {
+                    Files.deleteIfExists(p);
+                } catch (IOException e) {
+                    log.debug("Could not delete {}: {}", p, e.getMessage());
+                }
+            });
+        } catch (IOException e) {
+            log.warn("Could not remove build directory {}: {}", dir, e.getMessage());
+        }
     }
 
     /**
@@ -538,10 +651,14 @@ public class MlflowDeploymentService {
         return target.isEmpty() || target.equals(configured);
     }
 
-    /** Fails startup on a serving-base-url that would produce broken endpoints. */
+    /** Fails startup on a serving-base-url that would produce broken endpoints, or a bad system package. */
     @jakarta.annotation.PostConstruct
-    void validateServingBaseUrl() {
+    void validateSettings() {
         validateServingBaseUrl(servingBaseUrl);
+        validateSystemPackages(systemPackages);
+        if (buildTimeoutMinutes < 1) {
+            throw new IllegalStateException("mlflow.docker.build-timeout-minutes must be at least 1: " + buildTimeoutMinutes);
+        }
     }
 
     static void validateServingBaseUrl(String value) {

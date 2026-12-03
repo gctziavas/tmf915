@@ -1,6 +1,7 @@
 package org.etsi.osl.controllers.tmf915.integrations.mlflow;
 
 import org.etsi.osl.controllers.tmf915.deployment.DeploymentException;
+import org.etsi.osl.controllers.tmf915.deployment.DeploymentTargets;
 import org.etsi.osl.controllers.tmf915.deployment.PlatformDeployer;
 import org.etsi.osl.controllers.tmf915.model.AiModel;
 import org.etsi.osl.controllers.tmf915.model.Characteristic;
@@ -85,9 +86,16 @@ public class MlflowDeployer implements PlatformDeployer {
         return normalised == null || allowedDockerHosts.contains(normalised);
     }
 
+    /** Models whose files are in MLflow ({@code platform=mlflow}), served as Docker containers. */
     @Override
     public boolean supports(AiModel model) {
-        return "mlflow".equals(getCharacteristicValue(model, "platform"));
+        return "mlflow".equals(getCharacteristicValue(model, "platform"))
+                && DeploymentTargets.DOCKER.equals(DeploymentTargets.of(model));
+    }
+
+    @Override
+    public String deploymentTarget() {
+        return DeploymentTargets.DOCKER;
     }
 
     /**

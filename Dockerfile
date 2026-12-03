@@ -10,11 +10,14 @@ RUN mvn clean package -DskipTests -B
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 
-# Install Python + pip for mlflow CLI (needed for build-docker)
+# Python + the mlflow CLI, which generates the serving images' Dockerfiles (generate-dockerfile).
+# Keep MLFLOW_VERSION equal to the MLflow server's version (docker-compose.yml, ghcr.io/mlflow/mlflow):
+# an unpinned CLI moved to 3.13+, which removed --enable-mlserver and broke every image build.
+ARG MLFLOW_VERSION=3.18.0
 RUN apt-get update && \
     apt-get install -y --no-install-recommends python3 python3-pip python3-venv docker.io && \
     python3 -m venv /opt/mlflow-venv && \
-    /opt/mlflow-venv/bin/pip install --no-cache-dir mlflow boto3 && \
+    /opt/mlflow-venv/bin/pip install --no-cache-dir "mlflow==${MLFLOW_VERSION}" boto3 && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
 ENV PATH="/opt/mlflow-venv/bin:${PATH}"
