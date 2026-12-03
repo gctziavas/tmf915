@@ -150,7 +150,7 @@ curl -s -X POST "$API/aiModel" \
 | `aiModelSpecification.id` | yes | From the catalog. |
 | `software` | yes | At least one entry; `[{"id": "mlflow"}]` is enough. Without it, the request fails with `400`. |
 | `platform = mlflow` | yes | Selects the MLflow deployer. **Without it, the model stays `reserved` and is never deployed.** |
-| `dockerHost` characteristic | no | Docker daemon to run the container on, e.g. `tcp://10.0.0.5:2375`. Default: `mlflow.docker.host` (the local Docker socket in Compose). Any other value must be listed in `mlflow.docker.allowed-hosts`, or the request fails with `400`. |
+| `dockerHost` characteristic | no | Docker daemon to run the container on, e.g. `tcp://10.0.0.5:2375`. Default: `mlflow.docker.host` (the local Docker socket in Compose). Any other value must be allowed by the operator, in `mlflow.docker.allowed-hosts` or at runtime (see 8.1), or the request fails with `400`. |
 | `name` | no | Default: `<specName>-v-<specVersion>-<n>`. |
 | `startDate`, `endDate` | no | Default: now, and **now + 1 day**. The model is undeployed automatically at `endDate`. Set it explicitly to keep a model longer; a future `startDate` schedules the deployment. |
 
@@ -239,7 +239,8 @@ Settings live in `src/main/resources/application.yml`. In Docker Compose, overri
 | `aimodel.catalog.sync.full-interval-ms` | `600000` | How often to re-read all models (in between, only new ones are fetched). If unset, `mlflow.sync.full-interval-ms` is used. |
 | `aimodel.catalog.sync.settle-ms` | `60000` | How long after a model is ready (for MLflow: after `log_model` finished) it is published, so that metrics logged right after it are in the catalog entry. Models MLflow reports as still being written are not published until they are ready. `0` publishes at the next sync. Keep it under 5 minutes: longer, and new models are often found only by the full search. |
 | `mlflow.docker.host` | local socket | Default Docker daemon for deployments. |
-| `mlflow.docker.allowed-hosts` | empty | Other Docker daemons clients may name in the `dockerHost` characteristic, comma-separated (for example `tcp://10.0.0.5:2375,tcp://10.0.0.6:2375`). `mlflow.docker.host` is always allowed. |
+| `mlflow.docker.allowed-hosts` | empty | Other Docker daemons clients may name in the `dockerHost` characteristic, comma-separated (for example `tcp://10.0.0.5:2375,tcp://10.0.0.6:2375`). `mlflow.docker.host` is always allowed. Administrators can also allow hosts at runtime (see 8.1). |
+| `mlflow.docker.allow-any-host` | `false` | `true` turns the Docker host check off: clients may deploy to any host they name, as before the check existed. The host receives the model's files, including models marked `downloadable=false`, so use it only on a trusted network where every user may have every model. Logged as a warning at startup; `GET /admin/dockerHost` then lists `*`. |
 | `mlflow.docker.host-port-start`, `host-port-end` | `3000`–`7000` | Port range for model endpoints. |
 | `mlflow.docker.env-manager` | `local` | Python environment used to build images (`local`, `virtualenv`, `uv`). With `local`, a failed build is retried once with `virtualenv`. |
 | `mlflow.docker.system-packages` | `libgomp1` | Debian packages added to every serving image, comma-separated. `libgomp1` is needed by LightGBM, XGBoost and other OpenMP libraries, and is missing from the `python:<version>-slim` image MLflow builds on. Empty: MLflow's Dockerfile unchanged. An invalid name stops the application at startup. |
@@ -257,6 +258,27 @@ Settings live in `src/main/resources/application.yml`. In Docker Compose, overri
 | `hub.webhook.block-private-addresses` | `true` | Refuse callbacks that resolve to loopback, link-local or private addresses. Applies when `allowed-callback-hosts` is empty. |
 | `server.compression.enabled` | `true` | gzip responses for clients that accept it. |
 
+### 8.1 Docker hosts at runtime
+
+Users with `ROLE_ADMIN` (in the demo realm, `admin`) can allow more Docker daemons without a restart. The API stores them in its database; they count at once, on every instance, alongside `mlflow.docker.host` and `mlflow.docker.allowed-hosts`. The API server needs network access to the daemon, and the daemon must be able to pull from MinIO and the package indexes the image build uses.
+
+```bash
+# List: the default host, the configured ones, then those added here, each with its source
+curl -s -H "Authorization: Bearer $TOKEN" $API/admin/dockerHost
+
+# Allow one: 201 with its id; 400 if it is not a tcp://, ssh:// or unix:/// URI; 409 if already allowed
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"host": "tcp://10.0.0.7:2375", "description": "GPU node"}' \
+  $API/admin/dockerHost
+
+# Stop allowing it: 204; 404 for an unknown id
+curl -s -X DELETE -H "Authorization: Bearer $TOKEN" $API/admin/dockerHost/<id>
+```
+
+Hosts from configuration have no id and are removed by changing the configuration. Removing a host does not stop the models running on it, and they can still be stopped; new deployments there are refused (`400`, or "Docker host not allowed" for a model deployed again). Who added or removed which host is in the API log (`grep "Docker host"`). A `tcp://` daemon without TLS gives full control of its machine to anyone who can reach the port: allow only daemons on a trusted network.
+
+Users without `ROLE_ADMIN` get `403`.
+
 ---
 
 ## 9. Troubleshooting
@@ -267,7 +289,7 @@ Settings live in `src/main/resources/application.yml`. In Docker Compose, overri
 | `403` | The user lacks the realm role `ROLE_USER`. |
 | A newly logged model is not in the catalog | Wait one or two minutes. Then check the API log (`docker compose logs tmf915 \| grep "Catalog sync"`). "no artifacts were found" means the files are not in MinIO yet; the API retries every 10 minutes. "the platform is still writing it" means MLflow reports the model pending; if the logging script stopped during `log_model`, it stays so: log the model again. |
 | Model stays `reserved` | `startDate` is in the future, the image is still building (minutes), or the `platform=mlflow` characteristic is missing. |
-| Model goes back to `designed` | Read the last `note`. It gives a short reason and a reference, for example `Image build failed (reference 3f2c9a1b; details are in the server log)`. Find the details with `docker compose logs tmf915 \| grep 3f2c9a1b`. "model files not found": the artifacts are missing in MinIO. "No free host port": every port in `host-port-start`–`host-port-end` is taken. "Docker host not allowed": see `mlflow.docker.allowed-hosts`. |
+| Model goes back to `designed` | Read the last `note`. It gives a short reason and a reference, for example `Image build failed (reference 3f2c9a1b; details are in the server log)`. Find the details with `docker compose logs tmf915 \| grep 3f2c9a1b`. "model files not found": the artifacts are missing in MinIO. "No free host port": every port in `host-port-start`–`host-port-end` is taken. "Docker host not allowed": the model's `dockerHost` is no longer allowed; see 8.1. |
 | Model disappeared from `active` after a day | `endDate` defaults to one day after `startDate`. Set `endDate` when deploying. |
 | `endpoint` not reachable | With the local Docker socket the endpoint host is `localhost`. Set `aimodel.deployment.serving-base-url` (environment variable `AIMODEL_DEPLOYMENT_SERVING_BASE_URL`) to the address clients use, and redeploy; models deployed earlier keep their old endpoint. Or deploy with a `tcp://` `dockerHost`. |
 | `404` when downloading a model (`…/artifacts`) | The body says why. "downloadable=false": the publisher opted out. "has no download in format …": that format is not offered for this model; see its attachments. "has no downloadable artifact": the files are not in MinIO, are outside `aimodel.artifacts.allowed-locations`, or the API has no S3 settings; the API log (`grep "AiModelSpecification <id>"`) says which. |

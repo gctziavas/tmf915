@@ -3,6 +3,7 @@ package org.etsi.osl.controllers.tmf915.api;
 import org.etsi.osl.controllers.tmf915.artifacts.ArtifactNotAvailableException;
 import org.etsi.osl.controllers.tmf915.artifacts.ArtifactStorageException;
 import org.etsi.osl.controllers.tmf915.artifacts.ArtifactTooLargeException;
+import org.etsi.osl.controllers.tmf915.reposervices.ConflictException;
 import org.etsi.osl.controllers.tmf915.reposervices.ResourceNotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,6 +36,12 @@ public class ApiExceptionHandler {
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<String> badRequest(IllegalArgumentException ex) {
         return ResponseEntity.badRequest().body(ex.getMessage());
+    }
+
+    /** Clashes with what is stored (a Docker host that is allowed already, …): 409. */
+    @ExceptionHandler(ConflictException.class)
+    public ResponseEntity<String> conflict(ConflictException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(ex.getMessage());
     }
 
     // Model downloads. The content type is set explicitly: the request may have asked for

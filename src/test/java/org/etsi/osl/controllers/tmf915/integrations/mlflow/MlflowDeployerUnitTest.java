@@ -1,12 +1,13 @@
 package org.etsi.osl.controllers.tmf915.integrations.mlflow;
 
+import org.etsi.osl.controllers.tmf915.deployment.DockerHostRegistry;
 import org.etsi.osl.controllers.tmf915.model.AiModel;
 import org.etsi.osl.controllers.tmf915.model.Characteristic;
+import org.etsi.osl.controllers.tmf915.repo.AllowedDockerHostRepository;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -27,10 +28,12 @@ class MlflowDeployerUnitTest {
 
     private final MlflowModelService modelService = mock(MlflowModelService.class);
     private final MlflowDeploymentService deploymentService = mock(MlflowDeploymentService.class);
+    private final AllowedDockerHostRepository addedHosts = mock(AllowedDockerHostRepository.class);
 
     private MlflowDeployer deployer(String defaultHost, String allowedHosts) {
         when(deploymentService.getDockerHost()).thenReturn(defaultHost);
-        return new MlflowDeployer(modelService, deploymentService, allowedHosts);
+        return new MlflowDeployer(modelService, deploymentService,
+                new DockerHostRegistry(addedHosts, defaultHost, allowedHosts));
     }
 
     private static Characteristic characteristic(String name, String value) {
@@ -62,10 +65,26 @@ class MlflowDeployerUnitTest {
 
     @Test
     void allowList_isTheDefaultHostPlusConfiguredHosts() {
-        assertEquals(Set.of("unix:///var/run/docker.sock", "tcp://10.0.0.5:2375", "tcp://10.0.0.6:2375"),
-                MlflowDeployer.parseAllowedHosts("unix:///var/run/docker.sock",
-                        " tcp://10.0.0.5:2375 , tcp://10.0.0.6:2375,,"));
-        assertEquals(Set.of(), MlflowDeployer.parseAllowedHosts("", ""));
+        MlflowDeployer deployer = deployer("unix:///var/run/docker.sock", " tcp://10.0.0.5:2375 , tcp://10.0.0.6:2375,,");
+        assertTrue(deployer.isAllowedDockerHost("unix:///var/run/docker.sock"));
+        assertTrue(deployer.isAllowedDockerHost("tcp://10.0.0.6:2375"));
+        assertFalse(deployer.isAllowedDockerHost("tcp://10.0.0.7:2375"));
+    }
+
+    /** Hosts an administrator adds with POST /admin/dockerHost count at once, without a restart. */
+    @Test
+    void hostAddedAtRuntime_isAccepted_onCreateAndOnDeploy() throws Exception {
+        MlflowDeployer deployer = deployer("", "");
+        Characteristic host = characteristic("dockerHost", "tcp://10.0.0.7:2375");
+        assertThrows(IllegalArgumentException.class, () -> deployer.validateCharacteristics(List.of(host)));
+
+        when(addedHosts.existsByHost("tcp://10.0.0.7:2375")).thenReturn(true);
+
+        assertDoesNotThrow(() -> deployer.validateCharacteristics(List.of(host)));
+        AiModel model = model(characteristic("platform", "mlflow"), characteristic("mlflowModelId", "m-123"), host);
+        model.setId("m1");
+        deployer.deploy(model);
+        verify(modelService).buildAndDeployFromLoggedModel(any(), eq("m-123"), any(), eq("tcp://10.0.0.7:2375"));
     }
 
     @Test

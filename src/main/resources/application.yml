@@ -117,6 +117,10 @@ mlflow: # MLflow configuration for AIM915 model management
     # Other Docker daemons clients may name in an AiModel's dockerHost characteristic,
     # comma-separated. mlflow.docker.host is always allowed; any other value is rejected (400).
     allowed-hosts: ""
+    # Administrators can also allow hosts at runtime: /tmf-api/AiM/v4/admin/dockerHost (ROLE_ADMIN).
+    # true: accept any dockerHost (no allow-list). The host receives the model's files, so only
+    # for trusted networks where every user may have every model.
+    allow-any-host: false
     # Container port that MLflow model serves on
     container-port: 8080
     # Host port range to scan for available ports (inclusive)

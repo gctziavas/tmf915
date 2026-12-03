@@ -1,6 +1,6 @@
 # Database Schema
 
-Four tables are created by Hibernate (`spring.jpa.hibernate.ddl-auto: update`).
+Five tables are created by Hibernate (`spring.jpa.hibernate.ddl-auto: update`).
 Complex reference lists are stored as JSON `TEXT` columns. Embedded value objects are flattened into the parent table with prefixed column names.
 
 ---
@@ -147,6 +147,21 @@ Child of `aim915_aimspec` via FK `aim_spec_id`.
 | `valid_for_end`                      | TIMESTAMP | Embedded`TimePeriod.endDateTime`                    |
 | `char_spec_relationship`             | TEXT      | JSON`List<CharacteristicSpecificationRelationship>` |
 | `characteristic_value_specification` | TEXT      | JSON`List<CharacteristicValueSpecification>`        |
+
+---
+
+### `aim915_docker_host` — AllowedDockerHost
+
+Docker hosts administrators allowed at runtime (`POST /admin/dockerHost`). Not part of TMF 915; no relation to the other tables.
+
+
+| Column        | Type         | Notes                                    |
+| ------------- | ------------ | ---------------------------------------- |
+| `id`          | VARCHAR      | PK — UUID                                |
+| `host`        | VARCHAR(255) | Unique. `tcp://`, `ssh://` or `unix:///` URI |
+| `description` | VARCHAR(500) |                                          |
+| `added_by`    | VARCHAR      | Token subject of the administrator      |
+| `added_at`    | TIMESTAMP    |                                          |
 
 ---
 
