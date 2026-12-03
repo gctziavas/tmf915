@@ -59,9 +59,9 @@ public class AiModelSpecificationApiControllerTest {
 
     @Test
     public void testList() {
-        when(service.findAllAiModelSpecifications(any(), any())).thenReturn(Collections.singletonList(aiModelSpecification));
+        when(service.findAiModelSpecifications(any(), any(), any(), any(), any())).thenReturn(Collections.singletonList(aiModelSpecification));
         
-        ResponseEntity<List<AiModelSpecification>> response = controller.listAiModelSpecification(null, null, null);
+        ResponseEntity<List<AiModelSpecification>> response = controller.listAiModelSpecification(null, null, null, null, null, null);
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertEquals(1, response.getBody().size());
     }

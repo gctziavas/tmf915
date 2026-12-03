@@ -79,9 +79,13 @@ public class AiModelSpecificationApiController implements AiModelSpecificationAp
     @PreAuthorize("hasAnyAuthority('ROLE_USER')")
     public ResponseEntity<List<AiModelSpecification>> listAiModelSpecification(@Nullable String fields,
                                                                                 @Nullable Integer offset,
-                                                                                @Nullable Integer limit) {
-        // ?fields=… is applied to the response by FieldsResponseBodyAdvice.
-        return ResponseEntity.ok(service.findAllAiModelSpecifications(offset, limit));
+                                                                                @Nullable Integer limit,
+                                                                                @Nullable String name,
+                                                                                @Nullable String version,
+                                                                                @Nullable String lifecycleStatus) {
+        // ?fields=… is applied to the response by FieldsResponseBodyAdvice. name, version and
+        // lifecycleStatus are TMF 630 attribute filters: exact match, combined with AND.
+        return ResponseEntity.ok(service.findAiModelSpecifications(name, version, lifecycleStatus, offset, limit));
     }
 
     @Override

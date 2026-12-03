@@ -205,7 +205,10 @@ public interface AiModelSpecificationApi {
     default ResponseEntity<List<AiModelSpecification>> listAiModelSpecification(
         @Parameter(name = "fields", description = "Comma-separated properties to be provided in response", in = ParameterIn.QUERY) @Valid @RequestParam(value = "fields", required = false) @Nullable String fields,
         @Parameter(name = "offset", description = "Requested index for start of resources to be provided in response", in = ParameterIn.QUERY) @Valid @RequestParam(value = "offset", required = false) @Nullable Integer offset,
-        @Parameter(name = "limit", description = "Requested number of resources to be provided in response", in = ParameterIn.QUERY) @Valid @RequestParam(value = "limit", required = false) @Nullable Integer limit
+        @Parameter(name = "limit", description = "Requested number of resources to be provided in response", in = ParameterIn.QUERY) @Valid @RequestParam(value = "limit", required = false) @Nullable Integer limit,
+        @Parameter(name = "name", description = "Only specifications with exactly this name", in = ParameterIn.QUERY) @Valid @RequestParam(value = "name", required = false) @Nullable String name,
+        @Parameter(name = "version", description = "Only specifications with exactly this version", in = ParameterIn.QUERY) @Valid @RequestParam(value = "version", required = false) @Nullable String version,
+        @Parameter(name = "lifecycleStatus", description = "Only specifications with exactly this lifecycle status", in = ParameterIn.QUERY) @Valid @RequestParam(value = "lifecycleStatus", required = false) @Nullable String lifecycleStatus
     ) {
         return getDelegate().listAiModelSpecification(fields, offset, limit);
     }

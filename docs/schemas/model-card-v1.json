@@ -1,0 +1,395 @@
+{
+  "$defs": {
+    "Evaluation": {
+      "additionalProperties": false,
+      "properties": {
+        "champion_new_rows_test": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Champion New Rows Test"
+        },
+        "champion_test": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Champion Test"
+        },
+        "drift_psi_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Drift Psi Max"
+        },
+        "engineered_minus_raw": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Engineered Minus Raw"
+        },
+        "metric": {
+          "title": "Metric",
+          "type": "string"
+        },
+        "new_rows_test": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "New Rows Test"
+        },
+        "raw_columns_test": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Raw Columns Test"
+        },
+        "test": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Test",
+          "type": "object"
+        },
+        "validation": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Validation",
+          "type": "object"
+        }
+      },
+      "required": [
+        "metric",
+        "validation",
+        "test"
+      ],
+      "title": "Evaluation",
+      "type": "object"
+    },
+    "Feature": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "rank": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rank"
+        },
+        "rationale": {
+          "default": "",
+          "title": "Rationale",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Feature",
+      "type": "object"
+    },
+    "TrainingData": {
+      "additionalProperties": false,
+      "properties": {
+        "added_rows": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Added Rows"
+        },
+        "batches": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Batches",
+          "type": "array"
+        },
+        "conversaml_run_id": {
+          "title": "Conversaml Run Id",
+          "type": "string"
+        },
+        "conversaml_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Conversaml Version"
+        },
+        "dataset": {
+          "title": "Dataset",
+          "type": "string"
+        },
+        "features": {
+          "items": {
+            "$ref": "#/$defs/Feature"
+          },
+          "title": "Features",
+          "type": "array"
+        },
+        "kind": {
+          "default": "new",
+          "enum": [
+            "new",
+            "retrain"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "parent_model_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Model Id"
+        },
+        "raw_floor_won": {
+          "title": "Raw Floor Won",
+          "type": "boolean"
+        },
+        "test_rows": {
+          "title": "Test Rows",
+          "type": "integer"
+        },
+        "test_sha256": {
+          "title": "Test Sha256",
+          "type": "string"
+        },
+        "train_rows": {
+          "title": "Train Rows",
+          "type": "integer"
+        },
+        "train_sha256": {
+          "title": "Train Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "dataset",
+        "conversaml_run_id",
+        "conversaml_version",
+        "train_rows",
+        "test_rows",
+        "train_sha256",
+        "test_sha256",
+        "features",
+        "raw_floor_won"
+      ],
+      "title": "TrainingData",
+      "type": "object"
+    }
+  },
+  "$id": "urn:cml-automl:model-card:1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "card_version": {
+      "const": "model-card/1",
+      "default": "model-card/1",
+      "title": "Card Version",
+      "type": "string"
+    },
+    "classes": {
+      "anyOf": [
+        {
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Classes"
+    },
+    "created_at": {
+      "title": "Created At",
+      "type": "string"
+    },
+    "engine": {
+      "title": "Engine",
+      "type": "string"
+    },
+    "evaluation": {
+      "$ref": "#/$defs/Evaluation"
+    },
+    "inference_mode": {
+      "enum": [
+        "row",
+        "batch",
+        "unknown"
+      ],
+      "title": "Inference Mode",
+      "type": "string"
+    },
+    "input_columns": {
+      "items": {
+        "additionalProperties": {
+          "type": "string"
+        },
+        "type": "object"
+      },
+      "title": "Input Columns",
+      "type": "array"
+    },
+    "latency_ms_row_p95": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Latency Ms Row P95"
+    },
+    "limitations": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Limitations",
+      "type": "array"
+    },
+    "model": {
+      "title": "Model",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "size_bytes": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Size Bytes"
+    },
+    "target": {
+      "title": "Target",
+      "type": "string"
+    },
+    "task": {
+      "enum": [
+        "classification",
+        "regression"
+      ],
+      "title": "Task",
+      "type": "string"
+    },
+    "training_data": {
+      "$ref": "#/$defs/TrainingData"
+    }
+  },
+  "required": [
+    "name",
+    "created_at",
+    "task",
+    "target",
+    "classes",
+    "input_columns",
+    "inference_mode",
+    "engine",
+    "model",
+    "training_data",
+    "evaluation",
+    "latency_ms_row_p95",
+    "size_bytes",
+    "limitations"
+  ],
+  "title": "ModelCard",
+  "type": "object"
+}

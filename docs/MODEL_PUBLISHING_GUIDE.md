@@ -189,15 +189,31 @@ MLflow stores the file as `extra_files/model.onnx` in the model directory, which
 - **Size limit:** each format counts separately against the server's limit (2 GB by default). The full MLflow model includes the ONNX copy, so it is the larger download.
 - **When:** only at logging time. A model catalogued without the file does not get the ONNX download later; log a new version.
 
+### Describe training and evaluation (model card)
+
+A `model_card.json` stored with the model fills the specification's `modelTrainingData` and
+`modelEvaluationData`, which are otherwise empty. The format is
+[`docs/schemas/model-card-v1.json`](schemas/model-card-v1.json) (`"card_version": "model-card/1"`); any
+publisher may write one. It holds no data rows.
+
+- **Where:** `artifacts/model_card.json` in the model directory (pyfunc: `log_model(..., artifacts={"model_card":
+  "model_card.json"})`), or `model_card.json` at its root (flavours with `extra_files`).
+- **What it fills:** `modelTrainingData` = the card's `training_data` plus `input_columns`;
+  `modelEvaluationData` = its `evaluation` plus `model`, `latency_ms_row_p95`, `size_bytes` and `limitations`.
+  Characteristics to filter on: `task`, `targetColumn`, `primaryMetric`, `featureCount`, `inferenceMode`,
+  `automlEngine`.
+- **Limits:** at most 256 KB. A card that is too large, not JSON, or of another `card_version` is ignored
+  (logged as a warning) and the specification is published without it. Like everything else, the card is read
+  once, when the specification is created.
+
 ## 4. Check that your model was published
 
 Within one to two minutes. The sync runs every minute, and publishes a model only once MLflow reports it ready and one minute has passed since, so that the metrics you log right after `log_model` are included:
 
 ```bash
-# See the user guide, section 2, for getting $TOKEN
+# See the user guide, section 2, for getting $TOKEN. name = the experiment, version = the logged model id
 curl -s -H "Authorization: Bearer $TOKEN" \
-  "http://localhost:13082/tmf-api/AiM/v4/aiModelSpecification?fields=name,version,description&limit=200" \
-  | python3 -m json.tool | grep -B2 -A2 '"iris-classifier"'
+  "http://localhost:13082/tmf-api/AiM/v4/aiModelSpecification?name=iris-classifier&version=<m-…>&fields=name,version,description"
 ```
 
 Note the `id`; you need it to deploy. If the model doesn't appear, see [troubleshooting](#7-troubleshooting).

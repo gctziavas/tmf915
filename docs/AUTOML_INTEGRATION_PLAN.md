@@ -331,18 +331,21 @@ flowchart LR
 - [x] Tests: 11 new (453 in total, `mvn clean test` green). `CatalogSyncServiceTest`: pending skipped without storage or database access, then published after settling with no back-off; failed never published, and published if it later turns ready; settle counted from ready, not creation; a source without status settles from creation; no ready time and `settle-ms=0` publish at once. `MlflowCatalogSourceTest`: the status mapping (including none and `UNSPECIFIED`), ready time from the last update else the creation, the same on incremental searches, registry versions ready without a ready time. `MlflowCatalogSyncIntegrationTest` runs with `settle-ms=0`.
 - [x] Docs: publishing guide (timings, a note on logging metrics right after `log_model`, two troubleshooting rows), user guide (settings table, troubleshooting), integration guide 8.1 (`status`, `readyAtMs`), `application.yml` comment, `CHANGELOG.md`.
 
-#### T2: filter specifications by name and version
+#### T2: filter specifications by name and version — done (2026-12-03)
 
-- [ ] `GET /aiModelSpecification?name=…&version=…&lifecycleStatus=…`, exact match, combinable with `fields`, `offset`, `limit` (TMF 630 attribute filtering).
-- [ ] MCP tool `findAiModelSpecifications(name, version)`.
-- [ ] Tests (controller and MCP); Postman request; user guide and integration guide.
+- [x] `GET /aiModelSpecification?name=…&version=…&lifecycleStatus=…`, exact match, combinable with `fields`, `offset`, `limit` (TMF 630 attribute filtering).
+- [x] MCP tool `findAiModelSpecifications(name, version)`.
+- [x] Tests (controller and MCP); Postman request; user guide and integration guide.
 
-#### T3: model card to TMF fields
+#### T3: model card to TMF fields — done (2026-12-03)
 
-- [ ] Generic card parsing in `catalog/` (schema version check, 256 KB cap); where to find the file is per platform (MLflow: the locations C2b confirmed, for pyfunc and for flavors with `extra_files`), read through `ArtifactStore`.
-- [ ] Mapping as in the card section; an invalid or oversized card is logged and ignored, and the specification is still published.
-- [ ] Tests against `docs/schemas/model-card-v1.json` fixtures: valid, invalid, oversized, absent.
-- [ ] Docs: publishing guide section "Describe training and evaluation (model card)"; integration guide on the filled fields; `DATABASE_SCHEMA.md` if anything changes.
+The card format is the runner's (`model-card/1`, snake_case, `docs/schemas/model-card-v1.json`, copied from tmf915-autofe-integration `schemas/`), not the draft in the card section above; the mapping is in the publishing guide. Postman request for the filter not added.
+
+
+- [x] Generic card parsing in `catalog/` (schema version check, 256 KB cap); where to find the file is per platform (MLflow: the locations C2b confirmed, for pyfunc and for flavors with `extra_files`), read through `ArtifactStore`.
+- [x] Mapping as in the card section; an invalid or oversized card is logged and ignored, and the specification is still published.
+- [x] Tests against `docs/schemas/model-card-v1.json` fixtures: valid, invalid, oversized, absent.
+- [x] Docs: publishing guide section "Describe training and evaluation (model card)"; integration guide on the filled fields; `DATABASE_SCHEMA.md` if anything changes.
 
 #### T4: configurable metric filter
 

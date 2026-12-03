@@ -1,0 +1,33 @@
+{
+  "card_version": "model-card/1",
+  "name": "breast_cancer-label",
+  "created_at": "2026-12-03T12:00:00+00:00",
+  "task": "classification",
+  "target": "label",
+  "classes": [0, 1],
+  "input_columns": [{"name": "mean_radius", "dtype": "float64"}, {"name": "mean_texture", "dtype": "float64"}],
+  "inference_mode": "row",
+  "engine": "flaml",
+  "model": "lgbm",
+  "training_data": {
+    "dataset": "breast_cancer",
+    "conversaml_run_id": "run-1",
+    "conversaml_version": "0.4.0",
+    "train_rows": 455,
+    "test_rows": 114,
+    "train_sha256": "a",
+    "test_sha256": "b",
+    "features": [{"name": "radius_x_texture", "rank": 1, "rationale": "interaction"}, {"name": "mean_radius", "rank": 2, "rationale": ""}],
+    "raw_floor_won": false
+  },
+  "evaluation": {
+    "metric": "f1_macro",
+    "validation": {"f1_macro": 0.97},
+    "test": {"f1_macro": 0.96, "accuracy": 0.965},
+    "raw_columns_test": null,
+    "engineered_minus_raw": null
+  },
+  "latency_ms_row_p95": 12.5,
+  "size_bytes": 400000,
+  "limitations": []
+}

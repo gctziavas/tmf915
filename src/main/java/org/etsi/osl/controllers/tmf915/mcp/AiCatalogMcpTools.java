@@ -39,6 +39,19 @@ public class AiCatalogMcpTools {
                 .toList();
     }
 
+    @Tool(description = "Find AI model specifications by exact name and/or version (for an MLflow logged model, "
+            + "the name is the experiment and the version the model id)")
+    public List<AiModelSpecificationSummary> findAiModelSpecifications(
+            @ToolParam(description = "Specification name, exact", required = false) String name,
+            @ToolParam(description = "Specification version, exact", required = false) String version) {
+        if ((name == null || name.isBlank()) && (version == null || version.isBlank())) {
+            return List.of();
+        }
+        return specificationRepositoryService.findAiModelSpecifications(name, version, null, 0, DEFAULT_LIMIT).stream()
+                .map(AiCatalogMcpTools::toSummary)
+                .toList();
+    }
+
     @Tool(description = "Get details of an available AI model specification by id, with the formats it can be downloaded in")
     public AiModelSpecificationSummary getAiModelSpecification(
             @ToolParam(description = "AI model specification id") String specificationId) {

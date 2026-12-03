@@ -10,13 +10,18 @@ import org.etsi.osl.controllers.tmf915.model.AiModelSpecificationUpdate;
 import org.etsi.osl.controllers.tmf915.repo.AiModelSpecificationRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import jakarta.persistence.criteria.Predicate;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -44,6 +49,31 @@ public class AiModelSpecificationRepositoryService {
         log.info("AiModelSpecifications LIST (offset={}, limit={})", offset, limit);
         OffsetPageable page = OffsetPageable.of(offset, limit, Sort.by("id"));
         return aiModelSpecificationRepository.findAll(page).getContent().stream()
+                .map(this::normalize)
+                .toList();
+    }
+
+    /**
+     * Specifications matching every filter given (exact match; {@code null} or blank: no filter),
+     * in id order, paged like {@link #findAllAiModelSpecifications}.
+     */
+    @Transactional(readOnly = true)
+    public List<AiModelSpecification> findAiModelSpecifications(@Nullable String name, @Nullable String version,
+                                                                @Nullable String lifecycleStatus,
+                                                                Integer offset, Integer limit) {
+        Map<String, String> filters = new LinkedHashMap<>();
+        if (name != null && !name.isBlank()) filters.put("name", name);
+        if (version != null && !version.isBlank()) filters.put("version", version);
+        if (lifecycleStatus != null && !lifecycleStatus.isBlank()) filters.put("lifecycleStatus", lifecycleStatus);
+        if (filters.isEmpty()) {
+            return findAllAiModelSpecifications(offset, limit);
+        }
+        log.info("AiModelSpecifications FIND {} (offset={}, limit={})", filters, offset, limit);
+        Specification<AiModelSpecification> matching = (root, query, cb) -> cb.and(filters.entrySet().stream()
+                .map(f -> cb.equal(root.get(f.getKey()), f.getValue()))
+                .toArray(Predicate[]::new));
+        OffsetPageable page = OffsetPageable.of(offset, limit, Sort.by("id"));
+        return aiModelSpecificationRepository.findAll(matching, page).getContent().stream()
                 .map(this::normalize)
                 .toList();
     }

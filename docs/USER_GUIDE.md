@@ -121,6 +121,8 @@ curl -s -H "Authorization: Bearer $TOKEN" "$API/aiModelSpecification/<SPEC_ID>"
 ```
 
 - **Name and version:** a specification's `name` is the MLflow experiment name, and its `version` is the MLflow model id (`m-…`).
+- **Filters:** `name`, `version` and `lifecycleStatus`, exact match, combined with AND, e.g.
+  `?name=iris-classifier&version=m-1a2b…`. They work with `fields`, `offset` and `limit`.
 - **Paging:** lists return 50 items by default. Use `limit` and `offset` to page, for example `?offset=50&limit=50`.
 - **`fields`:** without `fields`, list responses contain every attribute, which can be large.
 - **Download a model:** instead of deploying it, you can download a model's files and run it in your own code: `curl -fSL -H "Authorization: Bearer $TOKEN" -o model.zip "$API/aiModelSpecification/<SPEC_ID>/artifacts"`. Downloadable specifications have an `attachment` with the link and size, one per format; add `?format=onnx` for the ONNX version when one is offered. See the [integration guide](INTEGRATION_GUIDE.md#5-using-a-model-as-a-library) for loading it.

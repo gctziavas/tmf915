@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URI;
 import java.time.Clock;
@@ -201,6 +202,51 @@ public class ArtifactService {
             inspect(location).ifPresent(available::add);
         }
         return available;
+    }
+
+    /**
+     * For catalog sources reading metadata a publisher stored with the model (a model card): the
+     * first of {@code paths}, relative to the specification's primary artifact location, that
+     * exists there and is at most {@code maxBytes}. Ignores the download opt-out (the file is
+     * read by this server, not sent to a client) but not the allow-list. Never throws; problems
+     * are logged and give an empty result.
+     */
+    public Optional<byte[]> readSmallFile(AiModelSpecification specification, List<String> paths, long maxBytes) {
+        Optional<ArtifactLocator> locator = locators.stream().filter(l -> l.supports(specification)).findFirst();
+        if (locator.isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            List<ArtifactLocation> locations = locator.get().locate(specification);
+            if (locations.isEmpty()) {
+                return Optional.empty();
+            }
+            URI root = locations.get(0).uri();
+            Optional<ArtifactStore> store = storeFor(root, "(new)");
+            if (store.isEmpty()) {
+                return Optional.empty();
+            }
+            List<ArtifactFile> files = store.get().list(root);
+            for (String path : paths) {
+                String wanted = ArtifactPaths.normalize(path);
+                Optional<ArtifactFile> file = files.stream().filter(f -> f.path().equals(wanted)).findFirst();
+                if (file.isEmpty()) {
+                    continue;
+                }
+                if (file.get().size() > maxBytes) {
+                    log.warn("{} at {} is {} bytes, above the {} byte limit; ignored", path, root, file.get().size(),
+                            maxBytes);
+                    return Optional.empty();
+                }
+                try (InputStream in = store.get().open(root, file.get())) {
+                    return Optional.of(in.readNBytes((int) maxBytes + 1));
+                }
+            }
+            return Optional.empty();
+        } catch (IOException | RuntimeException e) {
+            log.warn("Could not read {} for a new specification: {}", paths, e.toString());
+            return Optional.empty();
+        }
     }
 
     /** False if no artifact store is configured (no S3 settings): nothing can be downloaded. */

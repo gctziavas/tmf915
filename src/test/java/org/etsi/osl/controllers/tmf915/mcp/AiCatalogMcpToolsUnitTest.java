@@ -131,4 +131,17 @@ class AiCatalogMcpToolsUnitTest {
 
         assertEquals(List.of(), summaries.get(0).downloads());
     }
+
+    @Test
+    void findAiModelSpecifications_byNameAndVersion() {
+        AiModelSpecification spec = new AiModelSpecification();
+        spec.setId("spec-3");
+        spec.setVersion("m-9");
+        when(specificationRepositoryService.findAiModelSpecifications("iris", "m-9", null, 0, 50)).thenReturn(List.of(spec));
+
+        List<AiCatalogMcpTools.AiModelSpecificationSummary> found = tools.findAiModelSpecifications("iris", "m-9");
+
+        assertEquals(1, found.size());
+        assertEquals(List.of(), tools.findAiModelSpecifications(null, " "));
+    }
 }

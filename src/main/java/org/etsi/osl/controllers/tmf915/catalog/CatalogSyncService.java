@@ -63,6 +63,7 @@ public class CatalogSyncService {
     private final List<CatalogSource<?>> sources;
     private final AiModelSpecificationRepositoryService specifications;
     private final ArtifactService artifactService;
+    private final ModelCards modelCards;
     /**
      * How often a full search runs instead of an incremental one. Full searches are what retry
      * models skipped for missing files (their creation time is behind the watermark), so the
@@ -94,6 +95,7 @@ public class CatalogSyncService {
         this.sources = List.copyOf(sources);
         this.specifications = specifications;
         this.artifactService = artifactService;
+        this.modelCards = new ModelCards(artifactService);
         this.fullSyncIntervalMs = fullSyncIntervalMs;
         this.settleMs = Math.max(0, settleMs);
         if (this.settleMs > INCREMENTAL_OVERLAP_MS) {
@@ -224,6 +226,7 @@ public class CatalogSyncService {
         try {
             AiModelSpecificationCreate specification = source.toSpecification(model);
             addPlatformNeutralFields(source, specification);
+            modelCards.apply(specification);
             specifications.createAiModelSpecification(specification);
             log.info("Catalog sync ({}): created AiModelSpecification for {} {}{}", source.platform(),
                     model.name(), model.version(), nextCheck != null ? " after previous back-off" : "");
