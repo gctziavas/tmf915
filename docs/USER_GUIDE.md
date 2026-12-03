@@ -260,7 +260,7 @@ Settings live in `src/main/resources/application.yml`. In Docker Compose, overri
 
 ### 8.1 Docker hosts at runtime
 
-Users with `ROLE_ADMIN` (in the demo realm, `admin`) can allow more Docker daemons without a restart. The API stores them in its database; they count at once, on every instance, alongside `mlflow.docker.host` and `mlflow.docker.allowed-hosts`. The API server needs network access to the daemon, and the daemon must be able to pull from MinIO and the package indexes the image build uses.
+Users with `ROLE_ADMIN` (in the demo realm, `admin`) can allow more Docker daemons without a restart. The API stores them in its database; they count at once, on every instance, alongside `mlflow.docker.host` and `mlflow.docker.allowed-hosts`. The API server needs network access to the daemon. The API server downloads the model files from MinIO itself and sends them with the build, so the daemon does not need MinIO; it needs Docker Hub (the `python:<version>-slim` base image), the Debian package mirrors (`nginx`, `mlflow.docker.system-packages`) and PyPI (the model's requirements).
 
 ```bash
 # List: the default host, the configured ones, then those added here, each with its source
