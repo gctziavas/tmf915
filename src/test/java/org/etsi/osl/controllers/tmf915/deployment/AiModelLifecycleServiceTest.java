@@ -343,4 +343,101 @@ public class AiModelLifecycleServiceTest {
 
         assertEquals("fraud-v-m-8a1e-3", service.createAiModel(create).getName());
     }
+
+    // ── deploymentTarget: where a model is served, separate from platform ──
+
+    private AiModelCreate createWith(ServiceStateType state, Characteristic... characteristics) {
+        AiModelCreate create = new AiModelCreate();
+        create.setState(state);
+        create.setName("m");
+        create.setServiceCharacteristic(new ArrayList<>(List.of(characteristics)));
+        return create;
+    }
+
+    private void createAndScheduleSucceed() {
+        AiModel created = new AiModel();
+        created.setId("model-1");
+        lenient().when(repoService.createAiModel(any())).thenReturn(created);
+        lenient().when(scheduler.scheduleDeploy(any())).thenReturn(created);
+    }
+
+    @Test
+    public void unknownDeploymentTargetIsRejected_namingTheAvailableOnes() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service.createAiModel(
+                createWith(ServiceStateType.DESIGNED, characteristic("deploymentTarget", "kserve"))));
+        assertEquals("deploymentTarget 'kserve' is not available on this server. Available: docker, external.",
+                ex.getMessage());
+        verify(repoService, never()).createAiModel(any());
+
+        AiModelUpdate update = new AiModelUpdate();
+        update.setServiceCharacteristic(new ArrayList<>(List.of(characteristic("deploymentTarget", "k8s"))));
+        assertThrows(IllegalArgumentException.class, () -> service.updateAiModel("model-1", update));
+        verify(repoService, never()).updateAiModel(any(), any());
+    }
+
+    @Test
+    public void deploymentTargetOfADeployerIsAccepted() {
+        PlatformDeployer kserve = mock(PlatformDeployer.class);
+        when(kserve.deploymentTarget()).thenReturn("kserve");
+        AiModelLifecycleService withKserve = new AiModelLifecycleService(
+                repoService, specRepoService, scheduler, List.of(kserve), transactionManager, eventPublisher);
+        createAndScheduleSucceed();
+
+        withKserve.createAiModel(createWith(ServiceStateType.RESERVED,
+                characteristic("platform", "mlflow"), characteristic("deploymentTarget", "KServe")));
+
+        verify(scheduler).scheduleDeploy(any());
+    }
+
+    @Test
+    public void legacyUpperCaseTargetsKeepTheirMeaning() {
+        createAndScheduleSucceed();
+
+        service.createAiModel(createWith(ServiceStateType.RESERVED,
+                characteristic("platform", "mlflow"), characteristic("deploymentTarget", "DOCKER")));
+        service.createAiModel(createWith(ServiceStateType.DESIGNED, characteristic("deploymentTarget", "EXTERNAL")));
+
+        verify(scheduler, times(1)).scheduleDeploy(any());
+        verify(repoService, times(2)).createAiModel(any());
+    }
+
+    @Test
+    public void externalModelCannotBeDeployed_onCreate() {
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service.createAiModel(
+                createWith(ServiceStateType.RESERVED, characteristic("deploymentTarget", "external"))));
+        assertTrue(ex.getMessage().contains("served elsewhere"), ex.getMessage());
+        verify(repoService, never()).createAiModel(any());
+        verifyNoInteractions(scheduler);
+    }
+
+    @Test
+    public void externalModelCannotBeDeployed_onPatchToReserved_storedTargetCounts() {
+        currentState(ServiceStateType.DESIGNED);
+        AiModel stored = repoService.findAiModelById("model-1");
+        stored.setServiceCharacteristic(new ArrayList<>(List.of(characteristic("deploymentTarget", "EXTERNAL"))));
+        AiModelUpdate update = new AiModelUpdate();
+        update.setState(ServiceStateType.RESERVED);
+
+        assertThrows(IllegalArgumentException.class, () -> service.updateAiModel("model-1", update));
+        verify(repoService, never()).updateAiModel(any(), any());
+        verifyNoInteractions(scheduler);
+    }
+
+    @Test
+    public void patchToReserved_requestedTargetOverridesTheStoredOne() {
+        currentState(ServiceStateType.DESIGNED);
+        AiModel stored = repoService.findAiModelById("model-1");
+        stored.setServiceCharacteristic(new ArrayList<>(List.of(characteristic("deploymentTarget", "external"))));
+        AiModel updated = new AiModel();
+        updated.setId("model-1");
+        lenient().when(repoService.updateAiModel(eq("model-1"), any())).thenReturn(updated);
+        lenient().when(scheduler.scheduleDeploy(any())).thenReturn(updated);
+        AiModelUpdate update = new AiModelUpdate();
+        update.setState(ServiceStateType.RESERVED);
+        update.setServiceCharacteristic(new ArrayList<>(List.of(characteristic("deploymentTarget", "docker"))));
+
+        service.updateAiModel("model-1", update);
+
+        verify(scheduler).scheduleDeploy(updated);
+    }
 }

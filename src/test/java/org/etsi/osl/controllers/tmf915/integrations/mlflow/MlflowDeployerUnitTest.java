@@ -40,6 +40,26 @@ class MlflowDeployerUnitTest {
         return c;
     }
 
+    private static AiModel model(Characteristic... characteristics) {
+        AiModel model = new AiModel();
+        model.setServiceCharacteristic(new java.util.ArrayList<>(List.of(characteristics)));
+        return model;
+    }
+
+    @Test
+    void supports_mlflowModelsServedOnDocker_only() {
+        MlflowDeployer d = deployer("", "");
+        Characteristic mlflow = characteristic("platform", "mlflow");
+        assertTrue(d.supports(model(mlflow)), "no deploymentTarget: docker, as before");
+        assertTrue(d.supports(model(mlflow, characteristic("deploymentTarget", "docker"))));
+        assertTrue(d.supports(model(mlflow, characteristic("deploymentTarget", "DOCKER"))), "written by earlier versions");
+        assertTrue(d.supports(model(mlflow, characteristic("deploymentTarget", " "))));
+        assertFalse(d.supports(model(mlflow, characteristic("deploymentTarget", "kserve"))));
+        assertFalse(d.supports(model(mlflow, characteristic("deploymentTarget", "EXTERNAL"))), "served elsewhere");
+        assertFalse(d.supports(model(characteristic("deploymentTarget", "docker"))), "no platform");
+        assertEquals("docker", d.deploymentTarget());
+    }
+
     @Test
     void allowList_isTheDefaultHostPlusConfiguredHosts() {
         assertEquals(Set.of("unix:///var/run/docker.sock", "tcp://10.0.0.5:2375", "tcp://10.0.0.6:2375"),

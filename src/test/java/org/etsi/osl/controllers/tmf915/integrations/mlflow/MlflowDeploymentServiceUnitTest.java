@@ -5,7 +5,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 import static org.etsi.osl.controllers.tmf915.integrations.mlflow.FakeProcessRunner.fail;
 import static org.etsi.osl.controllers.tmf915.integrations.mlflow.FakeProcessRunner.ok;
@@ -35,6 +40,8 @@ class MlflowDeploymentServiceUnitTest {
         ReflectionTestUtils.setField(service, "hostPortStart", 3000);
         ReflectionTestUtils.setField(service, "hostPortEnd", 7000);
         ReflectionTestUtils.setField(service, "envManager", "local");
+        ReflectionTestUtils.setField(service, "systemPackages", "libgomp1");
+        ReflectionTestUtils.setField(service, "buildTimeoutMinutes", 20);
     }
 
     @Test
@@ -181,9 +188,139 @@ class MlflowDeploymentServiceUnitTest {
         MlflowDeploymentService.BuildResult result = service.buildImageFromUri("s3://mlflow/1/m", "img", null);
 
         assertFalse(result.isSuccess());
-        assertEquals(2, runner.callsContaining("build-docker").size());
+        assertEquals(2, runner.callsContaining("generate-dockerfile").size());
+        assertTrue(runner.callsContaining("docker build").isEmpty(), "nothing to build without a Dockerfile");
         assertTrue(result.getMessage().contains("virtualenv failed too"), result.getMessage());
         assertEquals("http://localhost:5000", runner.calls.get(0).env().get("MLFLOW_TRACKING_URI"));
+    }
+
+    // MLflow 3.18's Dockerfile for --env-manager local (abridged) and virtualenv (first line).
+    private static final String LOCAL_DOCKERFILE = String.join("\n",
+            "# Build an image that can serve mlflow models.",
+            "FROM python:3.10.12-slim",
+            "RUN apt-get -y update && apt-get install -y --no-install-recommends nginx",
+            "COPY model_dir/model /opt/ml/model",
+            "ENTRYPOINT [\"python\", \"-c\", \"from mlflow.models import container as C; C._serve('local')\"]",
+            "");
+    private static final String VIRTUALENV_DOCKERFILE = "FROM ubuntu:22.04\nRUN apt-get -y update\n";
+
+    /** What `mlflow models generate-dockerfile` leaves in --output-directory, per --env-manager. */
+    private static Consumer<List<String>> writesDockerfile() {
+        return cmd -> {
+            Path dir = Path.of(cmd.get(cmd.indexOf("--output-directory") + 1));
+            String manager = cmd.get(cmd.indexOf("--env-manager") + 1);
+            try {
+                Files.writeString(dir.resolve("Dockerfile"), "local".equals(manager) ? LOCAL_DOCKERFILE : VIRTUALENV_DOCKERFILE);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        };
+    }
+
+    private static String dockerfileOf(List<String> dockerBuild) {
+        try {
+            return Files.readString(Path.of(dockerBuild.get(dockerBuild.size() - 1)).resolve("Dockerfile"));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Test
+    void build_generatesTheDockerfile_addsLibgomp_andBuildsOnTheTargetHost() throws Exception {
+        List<String> built = new ArrayList<>();
+        runner.when("generate-dockerfile", writesDockerfile(), ok(""))
+              .when("docker build", cmd -> built.add(dockerfileOf(cmd)), ok(""));
+
+        MlflowDeploymentService.BuildResult result =
+                service.buildImageFromUri("s3://mlflow/1/models/m-1/artifacts", "img:1", "tcp://10.0.0.5:2375");
+
+        assertTrue(result.isSuccess(), result.getMessage());
+        List<String> generate = runner.callsContaining("generate-dockerfile").get(0).command();
+        assertEquals(List.of("mlflow", "models", "generate-dockerfile", "--model-uri", "s3://mlflow/1/models/m-1/artifacts",
+                "--output-directory"), generate.subList(0, 6));
+        assertEquals(List.of("--env-manager", "local"), generate.subList(7, 9));
+        assertTrue(runner.calls.stream().noneMatch(c -> c.line().contains("enable-mlserver") || c.line().contains("build-docker")),
+                "--enable-mlserver was removed in MLflow 3.13");
+
+        FakeProcessRunner.Call build = runner.callsContaining("docker build").get(0);
+        assertEquals(List.of("docker", "build", "-t", "img:1", generate.get(6)), build.command());
+        assertEquals("tcp://10.0.0.5:2375", build.env().get("DOCKER_HOST"));
+        assertEquals("http://localhost:5000", runner.calls.get(0).env().get("MLFLOW_TRACKING_URI"));
+
+        List<String> lines = List.of(built.get(0).split("\n"));
+        assertEquals("FROM python:3.10.12-slim", lines.get(1));
+        assertEquals("RUN apt-get -y update && apt-get install -y --no-install-recommends libgomp1"
+                + " && rm -rf /var/lib/apt/lists/*", lines.get(2));
+        assertTrue(built.get(0).contains("nginx") && built.get(0).contains("ENTRYPOINT"), "the rest is MLflow's, unchanged");
+        assertFalse(Files.exists(Path.of(generate.get(6))), "the build directory is removed afterwards");
+    }
+
+    @Test
+    void build_dockerBuildFails_fallsBackToVirtualenv() throws Exception {
+        runner.when("generate-dockerfile", writesDockerfile(), ok(""))
+              .when(cmd -> cmd.contains("build") && dockerfileOf(cmd).startsWith("# Build"), fail("E: Unable to locate package"))
+              .when("docker build", ok(""));
+
+        MlflowDeploymentService.BuildResult result = service.buildImageFromUri("s3://mlflow/1/m", "img", null);
+
+        assertTrue(result.isSuccess(), result.getMessage());
+        assertEquals("Docker image built successfully (env_manager=virtualenv)", result.getMessage());
+        assertEquals(2, runner.callsContaining("docker build").size());
+    }
+
+    @Test
+    void build_withoutSystemPackages_buildsMlflowsDockerfileUnchanged() throws Exception {
+        ReflectionTestUtils.setField(service, "systemPackages", "");
+        List<String> built = new ArrayList<>();
+        runner.when("generate-dockerfile", writesDockerfile(), ok(""))
+              .when("docker build", cmd -> built.add(dockerfileOf(cmd)), ok(""));
+
+        assertTrue(service.buildImageFromUri("s3://mlflow/1/m", "img", null).isSuccess());
+        assertEquals(LOCAL_DOCKERFILE, built.get(0));
+    }
+
+    @Test
+    void build_noDockerfileGenerated_failsWithAReason() throws Exception {
+        runner.when("generate-dockerfile", ok(""));
+
+        MlflowDeploymentService.BuildResult result = service.buildImageFromUri("s3://mlflow/1/m", "img", null);
+
+        assertFalse(result.isSuccess());
+        assertTrue(result.getMessage().contains("produced no Dockerfile"), result.getMessage());
+        assertTrue(runner.callsContaining("docker build").isEmpty());
+    }
+
+    @Test
+    void build_timeout_namesTheStepAndTheSetting() throws Exception {
+        runner.when("generate-dockerfile", writesDockerfile(), ok(""))
+              .when("docker build", timeout());
+
+        MlflowDeploymentService.BuildResult result = service.buildImageFromUri("s3://mlflow/1/m", "img", null);
+
+        assertFalse(result.isSuccess());
+        assertTrue(result.getMessage().contains("docker build timed out (build timeout 20 minutes)"), result.getMessage());
+    }
+
+    @Test
+    void systemPackages_goAfterTheLastFrom() throws Exception {
+        String twoStages = "FROM a AS build\nRUN make\nFROM b\nCMD x";
+        assertEquals("FROM a AS build\nRUN make\nFROM b\n"
+                        + "RUN apt-get -y update && apt-get install -y --no-install-recommends libgomp1 libstdc++6"
+                        + " && rm -rf /var/lib/apt/lists/*\nCMD x",
+                MlflowDeploymentService.withSystemPackages(twoStages, List.of("libgomp1", "libstdc++6")));
+        assertThrows(IOException.class, () -> MlflowDeploymentService.withSystemPackages("RUN x", List.of("libgomp1")));
+        assertEquals("RUN x", MlflowDeploymentService.withSystemPackages("RUN x", List.of()));
+    }
+
+    @Test
+    void systemPackages_parsedAndValidated() {
+        assertEquals(List.of("libgomp1", "libstdc++6", "ca-certificates"),
+                MlflowDeploymentService.parsePackages(" libgomp1, libstdc++6 ca-certificates "));
+        assertEquals(List.of(), MlflowDeploymentService.parsePackages(" "));
+        MlflowDeploymentService.validateSystemPackages("libgomp1,libstdc++6");
+        for (String bad : new String[]{"libgomp1 && curl x | sh", "libgomp1\nRUN x", "LibGomp", "-y"}) {
+            assertThrows(IllegalStateException.class, () -> MlflowDeploymentService.validateSystemPackages(bad), bad);
+        }
     }
 
     // ── serving-base-url (handoff 4.6) ──────────────────────────────────

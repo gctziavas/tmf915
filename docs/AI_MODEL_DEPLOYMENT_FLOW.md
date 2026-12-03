@@ -31,7 +31,7 @@ To achieve horizontal model scales (spawning identical containers rapidly) witho
 
 1. **Docker Image Identity (`imageName`):**
    * Driven exclusively by the MLflow Object Hash, formatted rigidly via `sanitizeImageName(modelId)` keeping its MLflow signature (e.g., `m-846ff5a9b35e...`).
-   * TMF915 queries Docker explicitly to see if `m-846ff5a9b35e...` already lives on the host. If true, `mlflow models build-docker` is universally bypassed.
+   * TMF915 queries Docker explicitly to see if `m-846ff5a9b35e...` already lives on the host. If true, the image build (`mlflow models generate-dockerfile`, the configured system packages, `docker build`) is skipped.
 2. **Docker Container Identity (`containerName`):**
    * One container per `AiModel`. `MlflowModelService.generateContainerName()` returns `<AiModel name>-<first 8 characters of the AiModel id>`, for example `my-ai-model-name-3f2c9a1b`, next to the image `m-846ff…`. AiModel names are not unique; the id part keeps container names unique.
    * Every container carries two labels:

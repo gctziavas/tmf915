@@ -122,8 +122,16 @@ mlflow: # MLflow configuration for AIM915 model management
     # Host port range to scan for available ports (inclusive)
     host-port-start: 3000
     host-port-end: 7000
-    # Environment manager for mlflow models build-docker (local, virtualenv, uv)
+    # Environment manager for the serving image (mlflow models generate-dockerfile): local,
+    # virtualenv, uv. With local, a failed build is retried once with virtualenv.
     env-manager: "local"
+    # Debian packages added to every serving image, comma-separated; empty = MLflow's Dockerfile
+    # unchanged. libgomp1: LightGBM, XGBoost and other OpenMP libraries need it, and MLflow's
+    # python:<version>-slim base image lacks it.
+    system-packages: "libgomp1"
+    # Limit in minutes for one image build (Dockerfile generation and docker build). Images with
+    # AutoML libraries such as AutoGluon took 7 to 11 minutes in testing.
+    build-timeout-minutes: 20
     # Timeout in seconds for docker run command
     command-timeout-seconds: 30
 
