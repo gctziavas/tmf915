@@ -171,21 +171,6 @@
           "title": "Batches",
           "type": "array"
         },
-        "conversaml_run_id": {
-          "title": "Conversaml Run Id",
-          "type": "string"
-        },
-        "conversaml_version": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Conversaml Version"
-        },
         "dataset": {
           "title": "Dataset",
           "type": "string"
@@ -222,6 +207,21 @@
           "title": "Raw Floor Won",
           "type": "boolean"
         },
+        "safe_run_id": {
+          "title": "Safe Run Id",
+          "type": "string"
+        },
+        "safe_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Safe Version"
+        },
         "test_rows": {
           "title": "Test Rows",
           "type": "integer"
@@ -241,8 +241,8 @@
       },
       "required": [
         "dataset",
-        "conversaml_run_id",
-        "conversaml_version",
+        "safe_run_id",
+        "safe_version",
         "train_rows",
         "test_rows",
         "train_sha256",
@@ -254,7 +254,7 @@
       "type": "object"
     }
   },
-  "$id": "urn:cml-automl:model-card:1",
+  "$id": "urn:mmb:model-card:1",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
