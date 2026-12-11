@@ -24,22 +24,22 @@ The stack runs with Docker Compose. The `tmf915` image builds the application fr
 |---|---|---|
 | `tmf915` | 13082 | The API |
 | `mysql` | 3306 | Database for the API (`aim915db`) and Keycloak |
-| `keycloak` | 8080 | Issues access tokens (realm `openslice`) |
+| `keycloak` | 8080 | Issues access tokens (realm `openacross`) |
 | `mlflow` | 5000 | Model tracking server (`full` profile only) |
 | `silo` | 9010 (API), 9011 (console) | Artifact storage for MLflow, S3 (`full` profile only) |
 | `silo-init` | none | Creates the `mlflow` bucket, then exits (`full` profile only) |
 
 ### 1.1 Token issuer
 
-The API only accepts tokens whose issuer is exactly the configured URL, and Keycloak writes into each token the address it was called on. The default, `http://localhost:8080/auth/realms/openslice`, is right when clients get their tokens on the same machine. If they use another address (another host, a DNS name), set it before starting:
+The API only accepts tokens whose issuer is exactly the configured URL, and Keycloak writes into each token the address it was called on. The default, `http://localhost:8080/auth/realms/openacross`, is right when clients get their tokens on the same machine. If they use another address (another host, a DNS name), set it before starting:
 
 ```bash
-export KEYCLOAK_ISSUER_URI=http://my-server.example.com:8080/auth/realms/openslice
+export KEYCLOAK_ISSUER_URI=http://my-server.example.com:8080/auth/realms/openacross
 ```
 
 If the two don't match, every API call returns `401`.
 
-Swagger UI signs in through `localhost:8080` too. For Swagger from another machine, also set `SPRINGDOC_OAUTHFLOW_AUTHORIZATIONURL` and `SPRINGDOC_OAUTHFLOW_TOKENURL` on the `tmf915` service, for example `http://my-server.example.com:8080/auth/realms/openslice/protocol/openid-connect/auth` and `…/token`.
+Swagger UI signs in through `localhost:8080` too. For Swagger from another machine, also set `SPRINGDOC_OAUTHFLOW_AUTHORIZATIONURL` and `SPRINGDOC_OAUTHFLOW_TOKENURL` on the `tmf915` service, for example `http://my-server.example.com:8080/auth/realms/openacross/protocol/openid-connect/auth` and `…/token`.
 
 ### 1.2 Start
 
@@ -78,7 +78,7 @@ curl http://localhost:13082/tmf-api/health          # {"status":"UP"}
 | Keycloak admin console | http://localhost:8080/auth (`kcadmin` / `kcadmin`) |
 | MLflow UI | http://localhost:5000 |
 
-In Swagger UI, click **Authorize**, choose the `keycloak` scheme with client `osapiWebClientId`, and sign in as `admin` / `openslice`.
+In Swagger UI, click **Authorize**, choose the `keycloak` scheme with client `tmf915-client`, and sign in as `admin` / `openacross`.
 
 ### 1.4 Stop
 
@@ -91,12 +91,12 @@ docker compose down -v       # stop and delete all data (MySQL, silo)
 
 ## 2. Get an access token
 
-Every API call needs a bearer token from Keycloak. The demo realm has one user, `admin` / `openslice`, with the required role `ROLE_USER`.
+Every API call needs a bearer token from Keycloak. The demo realm has one user, `admin` / `openacross`, with the required role `ROLE_USER`.
 
 ```bash
-TOKEN=$(curl -s -X POST "http://localhost:8080/auth/realms/openslice/protocol/openid-connect/token" \
-  -d grant_type=password -d client_id=osapiWebClientId \
-  -d username=admin -d password=openslice | python3 -c 'import sys,json; print(json.load(sys.stdin)["access_token"])')
+TOKEN=$(curl -s -X POST "http://localhost:8080/auth/realms/openacross/protocol/openid-connect/token" \
+  -d grant_type=password -d client_id=tmf915-client \
+  -d username=admin -d password=openacross | python3 -c 'import sys,json; print(json.load(sys.stdin)["access_token"])')
 
 API=http://localhost:13082/tmf-api/AiM/v4
 ```

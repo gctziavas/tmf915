@@ -43,7 +43,7 @@ Full-history scan results:
 | Found | Where | Risk |
 |---|---|---|
 | Private lab address `172.16.100.94` | 65 occurrences across history; still in the current tree | Low: not routable from the internet, but it reveals internal network layout |
-| Default development credentials (`letmein`, `minioadmin`, `kcadmin`, `admin`/`openslice`, `clientsecret: "secret"`) | Compose, `application.yml`, realm, deleted test scripts | Low: well-known defaults, not real secrets. Fine if documented as development-only (see 2.3) |
+| Default development credentials (`letmein`, `minioadmin`, `kcadmin`, `admin`/`openacross`, `clientsecret: "secret"`) | Compose, `application.yml`, realm, deleted test scripts | Low: well-known defaults, not real secrets. Fine if documented as development-only (see 2.3) |
 | University email in author metadata | Commits from 2026-03-18 and 2026-03-19 | Owner's choice |
 | Deleted files: `presentation.pdf`, `presentation.md`, `deploy_test*.py`, old guides | History only | Review `presentation.pdf` before publishing; it was not inspected here |
 | JWTs, cloud keys, GitHub tokens, private keys | None found | — |

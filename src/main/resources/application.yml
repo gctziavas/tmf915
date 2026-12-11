@@ -25,11 +25,11 @@ springdoc:
     disable-swagger-default-url: true
     use-root-path: true
     oauth:
-      client-id: osapiWebClientId
+      client-id: tmf915-client
       use-pkce-with-authorization-code-grant: false
   oAuthFlow:
-    authorizationUrl: http://localhost:8080/auth/realms/openslice/protocol/openid-connect/auth
-    tokenUrl: http://localhost:8080/auth/realms/openslice/protocol/openid-connect/token
+    authorizationUrl: http://localhost:8080/auth/realms/openacross/protocol/openid-connect/auth
+    tokenUrl: http://localhost:8080/auth/realms/openacross/protocol/openid-connect/token
 
 spring:
   web:
@@ -45,7 +45,7 @@ spring:
         name: tmf915-ai-catalog-mcp
         version: 1.0.0
   application:
-    name: openslice-aim915-api
+    name: tmf915-ai-management-api
   datasource:
     url: jdbc:mysql://localhost:3306/aim915db?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf8&serverTimezone=UTC
     username: root
@@ -73,8 +73,8 @@ spring:
     oauth2:
       resourceserver:
         jwt:
-          issuer-uri: http://keycloak:8080/auth/realms/openslice
-          jwk-set-uri: http://keycloak:8080/auth/realms/openslice/protocol/openid-connect/certs
+          issuer-uri: http://keycloak:8080/auth/realms/openacross
+          jwk-set-uri: http://keycloak:8080/auth/realms/openacross/protocol/openid-connect/certs
   jackson:
     date-format: org.etsi.osl.controllers.tmf915.RFC3339DateFormat
     # Leave out "field": null entries from REST responses.
@@ -187,10 +187,10 @@ spring:
     oauth2:
       resourceserver:
         jwt:
-          jwk-set-uri: http://keycloak:8080/auth/realms/openslice/protocol/openid-connect/certs
+          jwk-set-uri: http://keycloak:8080/auth/realms/openacross/protocol/openid-connect/certs
 
 keycloak:
-  issuer-uri: http://localhost:8080/auth/realms/openslice
+  issuer-uri: http://localhost:8080/auth/realms/openacross
 
 mlflow:
   # The 'full' Compose profile's services; docker-compose.yml can override both.

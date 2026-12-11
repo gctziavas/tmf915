@@ -16,11 +16,11 @@
     },
     {
       "key": "realm",
-      "value": "openslice"
+      "value": "openacross"
     },
     {
       "key": "clientId",
-      "value": "osapiWebClientId"
+      "value": "tmf915-client"
     },
     {
       "key": "username",
@@ -28,7 +28,7 @@
     },
     {
       "key": "password",
-      "value": "openslice"
+      "value": "openacross"
     },
     {
       "key": "access_token",

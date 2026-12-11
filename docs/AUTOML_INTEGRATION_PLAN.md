@@ -362,7 +362,7 @@ The card format is the runner's (`model-card/1`, snake_case, `docs/schemas/model
 
 #### T6 (optional): service-account client for publishers
 
-- [ ] Confidential client with a service account holding `ROLE_USER` in `docker/keycloak/openslice-realm.json`; client-credentials example in the integration guide.
+- [ ] Confidential client with a service account holding `ROLE_USER` in `docker/keycloak/openacross-realm.json`; client-credentials example in the integration guide.
 
 #### C4: catalog round trip from the runner
 

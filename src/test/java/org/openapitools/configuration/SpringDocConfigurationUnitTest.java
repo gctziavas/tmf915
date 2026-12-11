@@ -13,8 +13,8 @@ class SpringDocConfigurationUnitTest {
 
     @BeforeEach
     void setUp() {
-        ReflectionTestUtils.setField(config, "authorizationUrl", "http://localhost:8080/auth/realms/openslice/protocol/openid-connect/auth");
-        ReflectionTestUtils.setField(config, "tokenUrl", "http://localhost:8080/auth/realms/openslice/protocol/openid-connect/token");
+        ReflectionTestUtils.setField(config, "authorizationUrl", "http://localhost:8080/auth/realms/openacross/protocol/openid-connect/auth");
+        ReflectionTestUtils.setField(config, "tokenUrl", "http://localhost:8080/auth/realms/openacross/protocol/openid-connect/token");
     }
 
     @Test

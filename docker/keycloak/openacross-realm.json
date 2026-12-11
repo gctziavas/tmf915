@@ -1,7 +1,7 @@
 {
-  "realm": "openslice",
+  "realm": "openacross",
   "enabled": true,
-  "displayName": "OpenSlice",
+  "displayName": "OpenAcross",
   "sslRequired": "none",
   "registrationAllowed": false,
   "roles": {
@@ -18,8 +18,8 @@
   },
   "clients": [
     {
-      "clientId": "osapiWebClientId",
-      "name": "OpenSlice API Client",
+      "clientId": "tmf915-client",
+      "name": "tmf915 API Client",
       "enabled": true,
       "publicClient": true,
       "directAccessGrantsEnabled": true,
@@ -65,11 +65,11 @@
       "emailVerified": true,
       "firstName": "Admin",
       "lastName": "User",
-      "email": "admin@openslice.io",
+      "email": "admin@openacross.invalid",
       "credentials": [
         {
           "type": "password",
-          "value": "openslice",
+          "value": "openacross",
           "temporary": false
         }
       ],

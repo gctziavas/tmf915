@@ -21,9 +21,9 @@ Requirements (client side): mlflow, scikit-learn, pandas, numpy, requests, skl2o
 Configuration (environment variables; defaults match docker-compose.yml):
   TMF915_API_URL          http://localhost:13082/tmf-api/AiM/v4
   KEYCLOAK_URL            http://localhost:8080/auth
-  KEYCLOAK_REALM          openslice
-  KEYCLOAK_CLIENT_ID      osapiWebClientId
-  TMF915_USERNAME / TMF915_PASSWORD        admin / openslice
+  KEYCLOAK_REALM          openacross
+  KEYCLOAK_CLIENT_ID      tmf915-client
+  TMF915_USERNAME / TMF915_PASSWORD        admin / openacross
   KEYCLOAK_ADMIN_USER / KEYCLOAK_ADMIN_PASSWORD   kcadmin / kcadmin (set KEYCLOAK_ADMIN_USER= to skip the 403 check)
   MLFLOW_TRACKING_URI     http://localhost:5000
   MLFLOW_S3_ENDPOINT_URL  http://localhost:9010
@@ -57,10 +57,10 @@ import requests
 
 API = os.environ.get("TMF915_API_URL", "http://localhost:13082/tmf-api/AiM/v4").rstrip("/")
 KC = os.environ.get("KEYCLOAK_URL", "http://localhost:8080/auth").rstrip("/")
-REALM = os.environ.get("KEYCLOAK_REALM", "openslice")
-CLIENT_ID = os.environ.get("KEYCLOAK_CLIENT_ID", "osapiWebClientId")
+REALM = os.environ.get("KEYCLOAK_REALM", "openacross")
+CLIENT_ID = os.environ.get("KEYCLOAK_CLIENT_ID", "tmf915-client")
 USERNAME = os.environ.get("TMF915_USERNAME", "admin")
-PASSWORD = os.environ.get("TMF915_PASSWORD", "openslice")
+PASSWORD = os.environ.get("TMF915_PASSWORD", "openacross")
 KC_ADMIN = os.environ.get("KEYCLOAK_ADMIN_USER", "kcadmin")
 KC_ADMIN_PASSWORD = os.environ.get("KEYCLOAK_ADMIN_PASSWORD", "kcadmin")
 

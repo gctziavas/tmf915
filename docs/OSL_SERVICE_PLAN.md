@@ -18,7 +18,7 @@ On OpenSlice 2026Q2, and on the 2026Q4 line on OpenSlice's `develop` branch:
 - **A missing end date becomes start + 1 day** (`AiModelLifecycleService.applyDefaultDates`), although the scheduler already handles a null `endDate`.
 - **Undeploy is synchronous** (`PATCH` to `inactive`); the scheduler's `scheduleUndeploy` is private.
 - **Lookup by name** (`AiModelSpecificationRepository.findByName`) returns an `Optional` and fails when a name has several versions. Nothing calls it.
-- **No messaging dependency and no OpenSlice code.** The package is `org.etsi.osl.controllers.tmf915` and the Keycloak realm is called `openslice`, but nothing talks to OpenSlice.
+- **No messaging dependency and no OpenSlice code.** The package is `org.etsi.osl.controllers.tmf915` and the demo Keycloak realm is called `openacross`, but nothing talks to OpenSlice.
 - **Nothing watches a container** after it becomes `active`.
 - **OpenSlice's side**, read from its code (design 2.3): the controller contract on `CREATE|UPDATE|DELETE/<category>/<version>` with reports on `CATALOG.UPD.RESOURCE`; 2026Q2 derives a service's state from `resourceStatus`, `develop` from the X.731 health pair. Ten points still need a running OpenSlice to confirm (design section 14), which is what V0 is for.
 

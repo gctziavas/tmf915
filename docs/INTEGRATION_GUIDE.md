@@ -34,16 +34,16 @@ The OpenAPI document is served at `/tmf-api/v3/api-docs`, and Swagger UI at `/tm
 
 The API is an OAuth 2.0 resource server. Send `Authorization: Bearer <access token>` on every request. A request is accepted if all of these hold:
 
-- **Signature:** the token is signed by the Keycloak realm (`openslice`). Keys are fetched from `spring.security.oauth2.resourceserver.jwt.jwk-set-uri`.
+- **Signature:** the token is signed by the Keycloak realm (`openacross`). Keys are fetched from `spring.security.oauth2.resourceserver.jwt.jwk-set-uri`.
 - **Issuer:** its `iss` claim **equals** `keycloak.issuer-uri` character for character. Keycloak sets `iss` from the URL the token was requested on, so request tokens from the same address the API is configured with. A mismatch gives `401`, which is the most common integration failure.
 - **Validity:** it has not expired.
 - **Role:** the realm role `ROLE_USER` is in `realm_access.roles`. Without it, `aiModel` and `aiModelSpecification` calls return `403`.
 
-Get a token with the password grant on the public client `osapiWebClientId`:
+Get a token with the password grant on the public client `tmf915-client`:
 
 ```bash
-curl -s -X POST "$KEYCLOAK/auth/realms/openslice/protocol/openid-connect/token" \
-  -d grant_type=password -d client_id=osapiWebClientId -d username=<user> -d password=<password>
+curl -s -X POST "$KEYCLOAK/auth/realms/openacross/protocol/openid-connect/token" \
+  -d grant_type=password -d client_id=tmf915-client -d username=<user> -d password=<password>
 ```
 
 For a machine-to-machine integration, ask the Keycloak administrator for a confidential client with a service account that has `ROLE_USER`, and use `grant_type=client_credentials`. The API only checks the token, not which client obtained it. Refresh the token before it expires (`expires_in` in the token response).

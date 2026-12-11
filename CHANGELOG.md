@@ -6,6 +6,7 @@ Client-visible changes. Releases are not tagged yet; everything below is on `mai
 
 ### Changed
 
+- **Keycloak realm `openacross`** (was `openslice`): `docker/keycloak/openacross-realm.json`, demo user `admin` / `openacross`. The default issuer, JWK set and Swagger URLs name the new realm; `KEYCLOAK_ISSUER_URI` and the `SPRINGDOC_OAUTHFLOW_*` settings still override them. Its public client is `tmf915-client` (was `osapiWebClientId`), and the application's name is `tmf915-ai-management-api` (was `openslice-aim915-api`).
 - **No MinIO dependency.** S3 access uses the AWS SDK for Java (`software.amazon.awssdk:s3`, path-style, optional `MLFLOW_S3_REGION`) instead of the MinIO client; any S3 service works. The `full` profile's store is silo (`pgsty/silo`, services `silo` and `silo-init`, volume `silo-data`) instead of the MinIO mirrors. Settings are unchanged.
 - **Licence:** Apache-2.0 (was GPL-3.0).
 - **`inferencePayloadExample`** is the example MLflow logged with the model (`serving_input_example.json`) when there is one; otherwise it is built from the signature, with valid timestamps for datetime columns.

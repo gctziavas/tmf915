@@ -39,7 +39,7 @@ services:
     ports:
       - "8080:8080"
     volumes:
-      - ./docker/keycloak/openslice-realm.json:/opt/keycloak/data/import/openslice-realm.json:ro
+      - ./docker/keycloak/openacross-realm.json:/opt/keycloak/data/import/openacross-realm.json:ro
     depends_on:
       mysql:
         condition: service_healthy
@@ -61,10 +61,10 @@ services:
       # ── Keycloak / OAuth2 ──
       # Tokens are accepted only if their issuer equals this exactly, and Keycloak sets the issuer
       # from the address it was called on. Set KEYCLOAK_ISSUER_URI if clients get tokens from
-      # another address than localhost (e.g. http://my-server:8080/auth/realms/openslice).
-      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8080/auth/realms/openslice}
-      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8080/auth/realms/openslice}
-      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/auth/realms/openslice/protocol/openid-connect/certs
+      # another address than localhost (e.g. http://my-server:8080/auth/realms/openacross).
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8080/auth/realms/openacross}
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8080/auth/realms/openacross}
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/auth/realms/openacross/protocol/openid-connect/certs
       # ── MLflow: defaults to the 'full' profile's services; set both for an external MLflow ──
       MLFLOW_ENABLED: "true"
       MLFLOW_TRACKING_URI: ${MLFLOW_TRACKING_URI:-http://mlflow:5000}

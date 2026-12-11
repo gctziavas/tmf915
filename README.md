@@ -39,7 +39,7 @@ This works as is when clients use `localhost`. For access from other machines, o
 | Swagger UI | http://localhost:13082/tmf-api/swagger-ui.html |
 | Health | http://localhost:13082/tmf-api/health |
 | API base | http://localhost:13082/tmf-api/AiM/v4 |
-| Keycloak | http://localhost:8080/auth (realm `openslice`, user `admin` / `openslice`) |
+| Keycloak | http://localhost:8080/auth (realm `openacross`, user `admin` / `openacross`) |
 | MLflow / silo console | http://localhost:5000 / http://localhost:9011 |
 
 ## Documentation
